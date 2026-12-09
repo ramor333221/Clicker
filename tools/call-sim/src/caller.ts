@@ -12,7 +12,7 @@ export async function playCaller(
   choose: (transcript: string) => string,
   opts: { delayMs?: number; maxSteps?: number; pollMs?: number } = {},
 ): Promise<FakePhone> {
-  let r = await phone.dial();
+  let r = await phone.dialIn();
   if (r.read?.name.startsWith('pin')) r = await phone.press(pin);
   for (let step = 0; step < (opts.maxSteps ?? 2_000); step++) {
     if (r.hangup) return phone;

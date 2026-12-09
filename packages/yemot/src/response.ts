@@ -7,17 +7,60 @@ import { EMPTY_VALUE } from './request';
  * Format used (check against Yemot's current API documentation before going live):
  *   id_list_message=t-<text>.n-<number>.        play, then call the API again
  *   read=<messages>=<name>,<14 settings>         play, then read keys into <name>
+ *   read=<messages>=<name>,no,record,<folder>,<file>,<6 settings>
+ *                                                play, beep, record into <folder>/<file>.wav
  *   go_to_folder=hangup                          end the call
  * Commands are joined with '&'. Message segments are joined with '.', each with a type
  * prefix: t- spoken text, n- number.
  */
 
+/** Where name recordings live on the Yemot system, unless configured otherwise. */
+export const DEFAULT_RECORD_FOLDER = 'klikerim_names';
+
 export interface RenderOptions {
   /** Played when the waiting room re-checks with nothing new to say. */
   waitCue: string;
+  /** Folder on the Yemot system that keeps callers' recorded names. */
+  recordFolder: string;
 }
 
-export const DEFAULT_RENDER_OPTIONS: RenderOptions = { waitCue: 'ממתינים' };
+export const DEFAULT_RENDER_OPTIONS: RenderOptions = {
+  waitCue: 'ממתינים',
+  recordFolder: DEFAULT_RECORD_FOLDER,
+};
+
+/** The Yemot path of a caller's name recording. */
+export function recordingPath(folder: string, file: string): string {
+  return `${folder.replace(/^\/+|\/+$/g, '')}/${file}.wav`;
+}
+
+/**
+ * record settings, after the value name: re-use an existing value (no), type "record", folder,
+ * file name, confirmation menu after recording (no), keep the file if the caller hangs up (yes),
+ * append to an existing file (no), minimum seconds, maximum seconds.
+ */
+function recordCommand(
+  messages: string,
+  name: string,
+  folder: string,
+  file: string,
+  maxSec: number,
+): string {
+  const safe = (v: string) => v.replace(/[^A-Za-z0-9_/-]/g, '');
+  const settings = [
+    name,
+    'no',
+    'record',
+    safe(folder),
+    safe(file),
+    'no',
+    'yes',
+    'no',
+    '1',
+    String(maxSec),
+  ];
+  return `read=${messages}=${settings.join(',')}`;
+}
 
 /** Characters the Yemot format reserves, plus anything that could break the reply. */
 const RESERVED_CHARS = /[.,\-=&"'\r\n\t\\/|]/g;
@@ -91,6 +134,11 @@ export function renderPrompt(
       return messages ? `id_list_message=${messages}&go_to_folder=hangup` : 'go_to_folder=hangup';
     case 'continue':
       return `id_list_message=${messages || renderSpeech([{ kind: 'text', text: options.waitCue }])}`;
+    case 'record': {
+      if (!inputName) throw new Error('record needs an input name');
+      const cue = messages || renderSpeech([{ kind: 'text', text: options.waitCue }]);
+      return recordCommand(cue, inputName, options.recordFolder, a.file, a.maxSec);
+    }
     case 'digits':
     case 'wait': {
       if (!inputName) throw new Error(`${a.type} needs an input name`);

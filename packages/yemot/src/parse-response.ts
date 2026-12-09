@@ -8,6 +8,8 @@ export interface ParsedRead {
   min: number;
   timeoutSec: number;
   allowed: string | null;
+  /** Set when the read records the caller's voice instead of reading keys. */
+  record: { folder: string; file: string; maxSec: number } | null;
 }
 
 export interface ParsedResponse {
@@ -39,12 +41,24 @@ export function parseYemotResponse(text: string): ParsedResponse {
       const last = value.lastIndexOf('=');
       out.speech.push(...parseMessages(value.slice(0, last)));
       const s = value.slice(last + 1).split(',');
+      if (s[2] === 'record') {
+        out.read = {
+          name: s[0] ?? '',
+          max: 0,
+          min: 0,
+          timeoutSec: Number(s[9]),
+          allowed: null,
+          record: { folder: s[3] ?? '', file: s[4] ?? '', maxSec: Number(s[9]) },
+        };
+        continue;
+      }
       out.read = {
         name: s[0] ?? '',
         max: Number(s[2]),
         min: Number(s[3]),
         timeoutSec: Number(s[4]),
         allowed: s[9] ? s[9].split('.').join('') : null,
+        record: null,
       };
     } else {
       throw new Error(`Unknown Yemot command: ${key}`);

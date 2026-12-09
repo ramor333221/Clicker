@@ -13,5 +13,11 @@ export function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/quizzes/:path*', '/games/:path*', '/history/:path*', '/screen/:path*'],
+  matcher: [
+    '/quizzes/:path*',
+    '/games/:path*',
+    '/history/:path*',
+    '/callers/:path*',
+    '/screen/:path*',
+  ],
 };

@@ -12,7 +12,8 @@ export interface LiveGame {
   connected: boolean;
   /** Milliseconds left until the question closes for everyone, on the server's clock. */
   msLeft: number | null;
-  act: (action: HostAction) => Promise<void>;
+  /** `position` goes with OPEN_AT: the question to open. */
+  act: (action: HostAction, position?: number) => Promise<void>;
   busy: boolean;
 }
 
@@ -82,13 +83,13 @@ export function useGame(gameId: string): LiveGame {
   }, [timeUp, reload]);
 
   const act = useCallback(
-    async (action: HostAction) => {
+    async (action: HostAction, position?: number) => {
       if (!game) return;
       setBusy(true);
       try {
         await api(`/api/games/${gameId}/actions`, {
           method: 'POST',
-          body: { action, version: game.version },
+          body: { action, version: game.version, ...(position ? { position } : {}) },
         });
         await reload();
       } catch (e) {

@@ -29,8 +29,39 @@ export interface GameSnapshot {
   answered: number;
   connectedCalls: number;
   participants: number;
-  leaderboard: { rank: number; name: string; score: number }[];
+  leaderboard: LeaderRow[];
   recentJoins: string[];
+}
+
+export interface LeaderRow {
+  rank: number;
+  participantId: string;
+  name: string;
+  score: number;
+  hasRecording: boolean;
+}
+
+export interface Caller {
+  id: string;
+  displayName: string | null;
+  phone: string | null;
+  hasRecording: boolean;
+  registeredAt: string | null;
+  games: number;
+  lastPlayedAt: string | null;
+}
+
+export interface Integrity {
+  checkedAt: string;
+  participants: number;
+  ok: boolean;
+  mismatches: {
+    participantId: string;
+    name: string;
+    saved: { score: number; totalAnswerMs: number };
+    answers: { score: number; totalAnswerMs: number };
+    log: { score: number; totalAnswerMs: number };
+  }[];
 }
 
 export interface QuizSummary {
@@ -68,4 +99,5 @@ export interface QuestionResult extends QuestionView {
   voided: boolean;
 }
 
-export type HostAction = 'OPEN_NEXT' | 'CLOSE' | 'REVEAL' | 'VOID' | 'PAUSE' | 'RESUME' | 'END';
+export type HostAction =
+  'OPEN_NEXT' | 'OPEN_AT' | 'CLOSE' | 'REVEAL' | 'VOID' | 'PAUSE' | 'RESUME' | 'END';

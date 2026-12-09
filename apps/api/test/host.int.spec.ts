@@ -38,7 +38,7 @@ async function status(p: Promise<unknown>): Promise<number> {
 
 async function answer(pin: string, phone: string, key: string) {
   const p = new FakePhone({ baseUrl: s.baseUrl, token: TOKEN, phone });
-  await p.dial();
+  await p.dialIn();
   await p.press(pin);
   if (p.last?.read?.name.startsWith('w')) await p.timeout();
   await playback();

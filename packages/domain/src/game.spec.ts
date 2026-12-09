@@ -5,6 +5,7 @@ import {
   endGame,
   generatePin,
   openNextQuestion,
+  openQuestionAt,
   pauseGame,
   resumeGame,
   revealAnswer,
@@ -135,6 +136,30 @@ describe('game state machine', () => {
     const t = voidQuestion(open, at(4));
     expect(t.patch).toMatchObject({ status: 'QUESTION_CLOSED', questionCloseAt: at(4) });
     expect(t.event).toEqual({ type: 'QUESTION_VOIDED', questionId: 'q1' });
+  });
+
+  it('resumes from a chosen question, earlier or later than the current one', () => {
+    const t = openQuestionAt(lobby, questions, 2, t0);
+    expect(t.patch).toMatchObject({
+      status: 'QUESTION_OPEN',
+      currentQuestionId: 'q2',
+      answerRevealed: false,
+    });
+    expect(t.event).toMatchObject({
+      type: 'QUESTION_OPENED',
+      questionId: 'q2',
+      position: 2,
+      chosen: true,
+    });
+
+    const closed = apply(apply(lobby, t), closeQuestion(apply(lobby, t), at(5)));
+    expect(openQuestionAt(closed, questions, 1, at(6)).patch.currentQuestionId).toBe('q1');
+  });
+
+  it('refuses to resume from a question that does not exist, or while one is open', () => {
+    expect(() => openQuestionAt(lobby, questions, 3, t0)).toThrow(DomainError);
+    const open = apply(lobby, openNextQuestion(lobby, questions, t0));
+    expect(() => openQuestionAt(open, questions, 2, at(1))).toThrow(DomainError);
   });
 
   it('cannot void from the lobby', () => {

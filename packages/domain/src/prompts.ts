@@ -5,6 +5,7 @@
 export const he = {
   welcome: 'ברוכים הבאים לקליקרים',
   welcomeBack: 'ברוכים השבים',
+  sayName: 'אנא אמרו את שמכם לאחר הצליל',
   enterPin: 'הקישו את קוד המשחק בן שש הספרות',
   pinNotFound: 'הקוד לא נמצא',
   tryAgain: 'נסו שוב',

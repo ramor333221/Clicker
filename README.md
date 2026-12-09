@@ -3,8 +3,9 @@
 Live quizzes and polls from any phone, including kosher keypad-only phones. Callers dial a
 number and press 1–4; the host runs the game from a web dashboard shown on a projector.
 
-> Status: **Stage 3 of 5 – host dashboard**: hosts log in, write quizzes and polls, run games
-> live and show them on a projector; callers join and answer by phone.
+> Status: **Stage 4 of 5 – scoring and registration**: callers record their name on the first
+> call and are recognised by number after that; the host names callers, plays their recordings,
+> deletes them on request, resumes a game from any question and checks every score.
 
 ## Architecture
 
@@ -52,6 +53,24 @@ has a **מסך להקרנה** (projector) button that opens the big-screen view 
 `HOST_PASSWORD` it asks for the password; running it again for the same email changes it.
 
 Whole stack in containers: `docker compose up --build`, then open http://localhost:8080.
+
+## Callers, names and recovery tools
+
+- **First call:** a caller is asked to say their name after the tone (3 seconds), then for the PIN.
+  Saying nothing is fine; the caller joins anyway. Later calls from the same number skip this.
+  Hidden numbers play as a guest and are never recorded.
+- **מתקשרים (Callers) page:** type the name shown on the leaderboard (otherwise the number is
+  shown), play a recorded name, or delete a caller on request. Deleting removes the number, name
+  and recording; their answers stay, so results and other callers' ranks do not change.
+- **Playing recordings** needs the Yemot system number and password in `.env`
+  (`YEMOT_SYSTEM`, `YEMOT_PASSWORD`). Recordings are saved on the Yemot system in
+  `YEMOT_NAMES_FOLDER`; the API fetches them through Yemot's web API. Without the credentials
+  everything else works and the ♪ buttons report that the recording is unavailable.
+- **Resume from question N** (live control, **מעבר לשאלה**): open any question after a restore or
+  a disrupted question. Callers who already answered it are not asked again; a voided question
+  can be played again from scratch.
+- **Score check** (a game's results page, **בדיקת תקינות הניקוד**): compares each saved score with
+  a fresh sum of the answers and with a replay of the audit log, and can rebuild the scores.
 
 ## Try a game without a phone
 

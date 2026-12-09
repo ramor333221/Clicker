@@ -13,6 +13,9 @@ import {
   endGame,
   generatePin,
   openNextQuestion,
+  openQuestionAt,
+  replayScores,
+  type LoggedEvent,
   pauseGame,
   resumeGame,
   revealAnswer,
@@ -22,7 +25,10 @@ import {
 } from '@klikerim/domain';
 import { Prisma, type GameSession } from '@prisma/client';
 import { randomInt } from 'node:crypto';
+import { formatPhone } from '../participants/format-phone';
 import { PhoneCrypto } from '../participants/phone-crypto';
+
+export { formatPhone };
 import { PrismaService } from '../prisma/prisma.service';
 import { toQuestionView } from './game-view';
 
@@ -70,7 +76,7 @@ export class GameService {
   async act(
     hostId: string,
     sessionId: string,
-    { action, version }: GameAction,
+    { action, version, position }: GameAction,
     now: Date = new Date(),
   ): Promise<GameSession> {
     return this.prisma.$transaction(async (db) => {
@@ -81,7 +87,7 @@ export class GameService {
 
       let t: Transition;
       try {
-        t = await this.transition(db, s, action, now);
+        t = await this.transition(db, s, action, now, position);
       } catch (e) {
         if (e instanceof DomainError) {
           throw new UnprocessableEntityException({ code: e.code, message: e.message });
@@ -94,6 +100,18 @@ export class GameService {
         data: { ...t.patch, version: { increment: 1 } },
       });
       if (updated.count !== 1) throw new ConflictException({ message: 'Game changed' });
+
+      // Resume from question N: a voided question can be played again. Its voided answers go
+      // (the audit log keeps them) and every caller gets a fresh clock for it.
+      if (t.event.type === 'QUESTION_OPENED' && t.event.chosen) {
+        await db.answer.deleteMany({
+          where: { sessionId, questionId: t.event.questionId, voided: true },
+        });
+        await db.callState.updateMany({
+          where: { sessionId, questionId: t.event.questionId },
+          data: { questionHeardAt: null },
+        });
+      }
 
       // Void: the question's answers stop counting and every score is recomputed from the answers.
       if (t.event.type === 'QUESTION_VOIDED') {
@@ -130,12 +148,16 @@ export class GameService {
     s: GameSession,
     action: GameAction['action'],
     now: Date,
+    position: number | undefined,
   ): Promise<Transition> {
     switch (action) {
-      case 'OPEN_NEXT': {
+      case 'OPEN_NEXT':
+      case 'OPEN_AT': {
         const qs = await db.question.findMany({ where: { quizId: s.quizId } });
         const refs: QuestionRef[] = qs.map((q) => toQuestionView(q));
-        return openNextQuestion(s, refs, now);
+        return action === 'OPEN_AT'
+          ? openQuestionAt(s, refs, position ?? 0, now)
+          : openNextQuestion(s, refs, now);
       }
       case 'CLOSE':
         // Also valid after the close time has passed: it then just records the close.
@@ -244,11 +266,85 @@ export class GameService {
       participants: joined,
       leaderboard: top.map((p, i) => ({
         rank: i + 1,
+        participantId: p.participantId,
         name: this.displayName(p.participant),
         score: p.score,
+        /** The host can play this caller's recorded name. */
+        hasRecording: p.participant.nameAudioPath !== null,
       })),
       recentJoins: recent.map((p) => this.displayName(p.participant)),
     };
+  }
+
+  /**
+   * Score integrity: every caller's saved total, compared with a fresh sum of their answers and
+   * with a replay of the game's audit log. All three must agree.
+   */
+  async integrity(hostId: string, sessionId: string) {
+    await this.owned(this.prisma, hostId, sessionId);
+    const [saved, sums, events] = await Promise.all([
+      this.prisma.sessionParticipant.findMany({
+        where: { sessionId },
+        include: { participant: true },
+      }),
+      this.prisma.$queryRaw<{ participant_id: string; score: bigint | null; ms: bigint | null }[]>`
+        SELECT participant_id,
+               SUM(points) FILTER (WHERE NOT voided) AS score,
+               SUM(answer_ms) FILTER (WHERE NOT voided) AS ms
+        FROM answers WHERE session_id = ${sessionId}::uuid
+        GROUP BY participant_id`,
+      this.prisma.domainEvent.findMany({
+        where: { sessionId },
+        orderBy: { id: 'asc' },
+        select: { type: true, payload: true },
+      }),
+    ]);
+    const fromAnswers = new Map(
+      sums.map((r) => [
+        r.participant_id,
+        { score: Number(r.score ?? 0), totalAnswerMs: Number(r.ms ?? 0) },
+      ]),
+    );
+    const fromLog = replayScores(
+      events.map((e) => ({ ...(e.payload as object), type: e.type }) as LoggedEvent),
+    );
+    const zero = { score: 0, totalAnswerMs: 0 };
+    const same = (a: typeof zero, b: typeof zero) =>
+      a.score === b.score && a.totalAnswerMs === b.totalAnswerMs;
+
+    const mismatches = saved
+      .map((sp) => ({
+        participantId: sp.participantId,
+        name: this.displayName(sp.participant),
+        saved: { score: sp.score, totalAnswerMs: sp.totalAnswerMs },
+        answers: fromAnswers.get(sp.participantId) ?? zero,
+        log: fromLog.get(sp.participantId) ?? zero,
+      }))
+      .filter((r) => !same(r.saved, r.answers) || !same(r.answers, r.log));
+    return {
+      checkedAt: new Date(),
+      participants: saved.length,
+      ok: mismatches.length === 0,
+      mismatches,
+    };
+  }
+
+  /** Rewrites every saved total from the answers table, then checks again. */
+  async repairScores(hostId: string, sessionId: string) {
+    await this.owned(this.prisma, hostId, sessionId);
+    const before = await this.integrity(hostId, sessionId);
+    await this.prisma.$transaction(async (db) => {
+      await recomputeScores(db, sessionId);
+      await db.domainEvent.create({
+        data: {
+          sessionId,
+          type: 'SCORES_REPAIRED',
+          payload: { hostId, mismatches: before.mismatches.length },
+        },
+      });
+      await db.$executeRaw`SELECT pg_notify('klikerim_game', ${sessionId})`;
+    });
+    return this.integrity(hostId, sessionId);
   }
 
   /** Per-question results of a game, for history. */
@@ -287,7 +383,9 @@ export class GameService {
     displayName: string | null;
     phoneEnc: string | null;
     isGuest: boolean;
+    forgottenAt: Date | null;
   }) {
+    if (p.forgottenAt) return 'משתתף שנמחק';
     if (p.displayName) return p.displayName;
     if (p.phoneEnc) {
       try {
@@ -304,13 +402,6 @@ export class GameService {
     if (!s) throw new NotFoundException('Game not found');
     return s;
   }
-}
-
-/** 0527781234 -> 052-778-1234; 021234567 -> 02-123-4567. */
-export function formatPhone(n: string): string {
-  if (/^05\d{8}$/.test(n)) return `${n.slice(0, 3)}-${n.slice(3, 6)}-${n.slice(6)}`;
-  if (/^0\d{8}$/.test(n)) return `${n.slice(0, 2)}-${n.slice(2, 5)}-${n.slice(5)}`;
-  return n;
 }
 
 /**

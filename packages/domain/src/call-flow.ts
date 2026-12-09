@@ -14,6 +14,8 @@ export type PromptAction =
   | { type: 'digits'; base: string; min: number; max: number; timeoutSec: number; allowed?: string }
   /** Waiting room: keep the line open for a few seconds, then ask the server again. */
   | { type: 'wait'; base: string; seconds: number }
+  /** Play the speech, then record the caller's voice (after a tone) into `file`. */
+  | { type: 'record'; base: string; file: string; maxSec: number }
   /** Play the speech, then come back to the server as soon as playback ends. */
   | { type: 'continue' }
   | { type: 'hangup' };
@@ -46,6 +48,11 @@ export interface CallContext {
   game: GameView | null;
   /** True on a new call when the caller is already in `game` (redial after a drop). */
   rejoining: boolean;
+  /**
+   * First-time callers record their name once. `file` names the recording (unique per caller).
+   * Absent or `needed: false` for known callers and hidden-number guests.
+   */
+  registration?: { needed: boolean; file: string };
   /** The value the caller entered for the input we asked for; undefined if none arrived. */
   input: string | undefined;
   me: {
@@ -60,6 +67,8 @@ export interface CallContext {
 
 export type Effect =
   | { type: 'JOIN'; sessionId: string }
+  /** The caller finished registration; `recorded` is false when no recording came back. */
+  | { type: 'REGISTER'; recorded: boolean }
   | {
       type: 'SAVE_ANSWER';
       sessionId: string;
@@ -78,6 +87,8 @@ export interface Decision {
 
 export const MAX_PIN_ATTEMPTS = 3;
 const PIN_TIMEOUT_SEC = 15;
+/** Longest name recording, in seconds. */
+export const NAME_RECORD_SEC = 3;
 
 // ---------------------------------------------------------------------------
 // The decision: one pure function per request.
@@ -87,8 +98,9 @@ export function decideNext(ctx: CallContext): Decision {
   const call = ctx.call;
   if (!call) return onNewCall(ctx);
   switch (call.step) {
-    case 'ENTER_PIN':
     case 'RECORD_NAME':
+      return onNameRecorded(ctx, call);
+    case 'ENTER_PIN':
       return onPin(ctx, call);
     case 'WAITING':
       return waitingRoom(ctx, call, []);
@@ -112,7 +124,30 @@ function onNewCall(ctx: CallContext): Decision {
   if (ctx.rejoining && ctx.game && ctx.game.status !== 'ENDED') {
     return waitingRoom(ctx, { ...fresh, sessionId: ctx.game.id }, [text(he.welcomeBack)]);
   }
+  if (ctx.registration?.needed) {
+    return {
+      prompt: {
+        speech: [text(he.welcome), text(he.sayName)],
+        action: {
+          type: 'record',
+          base: 'name',
+          file: ctx.registration.file,
+          maxSec: NAME_RECORD_SEC,
+        },
+      },
+      next: { ...fresh, step: 'RECORD_NAME' },
+      effects: [],
+    };
+  }
   return askPin(fresh, [text(he.welcome)]);
+}
+
+/** Registration never blocks joining: with or without a recording, the caller goes on to the PIN. */
+function onNameRecorded(ctx: CallContext, call: CallSnapshot): Decision {
+  // The telephony adapter turns a missing value into ''.
+  const recorded = (ctx.input?.trim() ?? '') !== '';
+  const d = askPin(call, []);
+  return { ...d, effects: [{ type: 'REGISTER', recorded }] };
 }
 
 function askPin(call: CallSnapshot, prefix: Speech[]): Decision {

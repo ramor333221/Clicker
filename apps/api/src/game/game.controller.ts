@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import {
   GameActionSchema,
   StartGameSchema,
@@ -38,6 +47,17 @@ export class GameController {
   @Get(':id/results')
   results(@CurrentHost() host: HostSession, @Param('id', ParseUUIDPipe) id: string) {
     return this.games.results(host.hostId, id);
+  }
+
+  @Get(':id/integrity')
+  integrity(@CurrentHost() host: HostSession, @Param('id', ParseUUIDPipe) id: string) {
+    return this.games.integrity(host.hostId, id);
+  }
+
+  @Post(':id/integrity/repair')
+  @HttpCode(200)
+  repair(@CurrentHost() host: HostSession, @Param('id', ParseUUIDPipe) id: string) {
+    return this.games.repairScores(host.hostId, id);
   }
 
   @Post(':id/actions')

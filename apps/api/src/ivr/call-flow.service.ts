@@ -7,7 +7,13 @@ import {
   type Effect,
   type GameView,
 } from '@klikerim/domain';
-import { renderPrompt, type YemotRequest } from '@klikerim/yemot';
+import {
+  DEFAULT_RENDER_OPTIONS,
+  recordingPath,
+  renderPrompt,
+  type RenderOptions,
+  type YemotRequest,
+} from '@klikerim/yemot';
 import { Prisma, type CallState } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { ENV } from '../config/config.module';
@@ -30,6 +36,7 @@ export class CallFlowService {
    * A repeat arriving sooner than any playback could finish is a network retry instead.
    */
   private readonly retryWindowMs: number;
+  private readonly render: RenderOptions;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -37,6 +44,7 @@ export class CallFlowService {
     @Inject(ENV) env: Env,
   ) {
     this.retryWindowMs = env.IVR_RETRY_WINDOW_MS;
+    this.render = { ...DEFAULT_RENDER_OPTIONS, recordFolder: env.YEMOT_NAMES_FOLDER };
   }
 
   async next(req: YemotRequest, now: Date = new Date()): Promise<string> {
@@ -60,6 +68,7 @@ export class CallFlowService {
           call: snapshot,
           game,
           rejoining,
+          registration: await this.registration(db, participantId),
           input,
           me: await this.loadMe(db, game, participantId),
         };
@@ -67,13 +76,16 @@ export class CallFlowService {
         const decision = decideNext(ctx);
         await this.applyEffects(db, decision.effects, participantId, req.callId);
         // Tell the dashboards: delivered when this transaction commits.
-        const touched = decision.effects[0]?.sessionId;
+        const touched = decision.effects.find((e) => 'sessionId' in e)?.sessionId;
         if (touched) await db.$executeRaw`SELECT pg_notify('klikerim_game', ${touched})`;
 
         const seq = call.seq + 1;
         const a = decision.prompt.action;
-        const inputName = a.type === 'digits' || a.type === 'wait' ? `${a.base}${seq}` : null;
-        const response = renderPrompt(decision.prompt, inputName);
+        const inputName =
+          a.type === 'digits' || a.type === 'wait' || a.type === 'record'
+            ? `${a.base}${seq}`
+            : null;
+        const response = renderPrompt(decision.prompt, inputName, this.render);
 
         await this.saveCall(db, req.callId, participantId, decision, {
           seq,
@@ -121,6 +133,15 @@ export class CallFlowService {
     return p.id;
   }
 
+  /** A known number that has never registered records its name once. Guests never do. */
+  private async registration(db: Db, participantId: string): Promise<CallContext['registration']> {
+    const p = await db.participant.findUniqueOrThrow({
+      where: { id: participantId },
+      select: { isGuest: true, registeredAt: true },
+    });
+    return { needed: !p.isGuest && p.registeredAt === null, file: participantId.replace(/-/g, '') };
+  }
+
   private async findGame(
     db: Db,
     call: CallSnapshot | null,
@@ -128,7 +149,7 @@ export class CallFlowService {
     input: string | undefined,
     now: Date,
   ): Promise<{ game: GameView | null; rejoining: boolean }> {
-    if (call && (call.step === 'ENTER_PIN' || call.step === 'RECORD_NAME')) {
+    if (call && call.step === 'ENTER_PIN') {
       if (!input || !/^\d{6}$/.test(input)) return { game: null, rejoining: false };
       const s = await db.gameSession.findFirst({
         where: { pin: input, status: { not: 'ENDED' } },
@@ -214,6 +235,26 @@ export class CallFlowService {
                 sessionId: e.sessionId,
                 type: 'PARTICIPANT_JOINED',
                 payload: { participantId, callId },
+              },
+            });
+          }
+          break;
+        }
+        case 'REGISTER': {
+          // Only the first registration counts; a retried or repeated step changes nothing.
+          const file = participantId.replace(/-/g, '');
+          const done = await db.participant.updateMany({
+            where: { id: participantId, registeredAt: null },
+            data: {
+              registeredAt: new Date(),
+              nameAudioPath: e.recorded ? recordingPath(this.render.recordFolder, file) : null,
+            },
+          });
+          if (done.count > 0) {
+            await db.domainEvent.create({
+              data: {
+                type: 'PARTICIPANT_REGISTERED',
+                payload: { participantId, recorded: e.recorded, callId },
               },
             });
           }

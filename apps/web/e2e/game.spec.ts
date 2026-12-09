@@ -126,4 +126,23 @@ test('a host runs a quiz in the browser while callers play by phone', async ({ p
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
   await expect(page.getByText('3 ענו')).toHaveCount(2);
   await shot(page, '09-results');
+
+  // The score check agrees with the answers and the audit log.
+  await page.getByRole('button', { name: 'הרצת בדיקה' }).click();
+  await expect(page.getByText('הניקוד תקין (3 משתתפים)')).toBeVisible();
+
+  // The host names a caller; the name replaces the number on the leaderboard.
+  const name = `משה ${Date.now().toString(36).slice(-4)}`;
+  await page.getByRole('link', { name: 'מתקשרים' }).click();
+  const field = page.getByLabel('שם עבור 052-111-1111', { exact: true });
+  await field.fill(name);
+  const saved = page.waitForResponse(
+    (r) => r.url().includes('/api/callers/') && r.request().method() === 'PATCH' && r.ok(),
+  );
+  await field.press('Enter');
+  await saved;
+  await shot(page, '10-callers');
+  await page.goBack();
+  await page.reload();
+  await expect(page.getByText(name, { exact: true })).toBeVisible();
 });

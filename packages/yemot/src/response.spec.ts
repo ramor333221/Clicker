@@ -1,6 +1,14 @@
 import { decideNext, prompts as he, type Prompt } from '@klikerim/domain';
 import { describe, expect, it } from 'vitest';
-import { renderPrompt, renderSpeech, renderTechnicalProblem, sanitiseText } from './response';
+import { parseYemotResponse } from './parse-response';
+import {
+  DEFAULT_RENDER_OPTIONS,
+  recordingPath,
+  renderPrompt,
+  renderSpeech,
+  renderTechnicalProblem,
+  sanitiseText,
+} from './response';
 
 /** Every reply must be key=value commands joined by '&', with nothing that breaks the format. */
 function assertValidCommandString(s: string): void {
@@ -45,9 +53,34 @@ describe('renderPrompt (contract)', () => {
 
   it('uses the wait cue for a silent waiting-room re-check', () => {
     const p: Prompt = { speech: [], action: { type: 'wait', base: 'w', seconds: 4 } };
-    expect(renderPrompt(p, 'w9', { waitCue: 'רגע' })).toBe(
+    expect(renderPrompt(p, 'w9', { ...DEFAULT_RENDER_OPTIONS, waitCue: 'רגע' })).toBe(
       'read=t-רגע=w9,no,1,1,4,No,yes,no,,,1,yes,TIMEOUT,',
     );
+  });
+
+  it('asks for a name, then records it into the names folder', () => {
+    const p: Prompt = {
+      speech: [{ kind: 'text', text: he.sayName }],
+      action: { type: 'record', base: 'name', file: 'abc123', maxSec: 3 },
+    };
+    const out = renderPrompt(p, 'name1', { ...DEFAULT_RENDER_OPTIONS, recordFolder: 'names/x' });
+    expect(out).toBe(`read=t-${he.sayName}=name1,no,record,names/x,abc123,no,yes,no,1,3`);
+    expect(parseYemotResponse(out).read).toMatchObject({
+      name: 'name1',
+      record: { folder: 'names/x', file: 'abc123', maxSec: 3 },
+    });
+  });
+
+  it('keeps file and folder names to safe characters', () => {
+    const p: Prompt = {
+      speech: [],
+      action: { type: 'record', base: 'name', file: 'a.b,c&d', maxSec: 3 },
+    };
+    expect(renderPrompt(p, 'name1')).toContain(',record,klikerim_names,abcd,');
+  });
+
+  it('builds the path of a recording', () => {
+    expect(recordingPath('/klikerim_names/', 'abc')).toBe('klikerim_names/abc.wav');
   });
 
   it('speaks, then hangs up', () => {

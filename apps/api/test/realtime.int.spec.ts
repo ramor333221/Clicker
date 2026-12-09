@@ -76,7 +76,7 @@ describe('live updates over Socket.IO', () => {
 
     const joined = nextGame(so, (x) => x.participants === 1);
     const p = new FakePhone({ baseUrl: s.baseUrl, token: TOKEN, phone: '0505000001' });
-    await p.dial();
+    await p.dialIn();
     await p.press(g.pin);
     const afterJoin = await joined;
     expect(afterJoin.recentJoins).toEqual(['050-500-0001']);
@@ -104,7 +104,7 @@ describe('live updates over Socket.IO', () => {
     const allIn = nextGame(so, (x) => x.participants === 12);
     await Promise.all(
       phones.map(async (p) => {
-        await p.dial();
+        await p.dialIn();
         await p.press(g.pin);
       }),
     );

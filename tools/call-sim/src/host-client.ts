@@ -42,6 +42,11 @@ export class HostClient {
     return this.send<T>(method, path, body);
   }
 
+  /** The raw response of a host API call, for replies that are not JSON (audio). */
+  raw(method: string, path: string): Promise<Response> {
+    return fetch(`${this.baseUrl}${path}`, { method, headers: { cookie: this.cookie } });
+  }
+
   private async send<T>(method: string, path: string, body?: unknown): Promise<T> {
     const res = await fetch(`${this.baseUrl}${path}`, {
       method,
@@ -74,6 +79,12 @@ export interface GameSnapshot {
   answered: number;
   connectedCalls: number;
   participants: number;
-  leaderboard: { rank: number; name: string; score: number }[];
+  leaderboard: {
+    rank: number;
+    participantId: string;
+    name: string;
+    score: number;
+    hasRecording: boolean;
+  }[];
   recentJoins: string[];
 }

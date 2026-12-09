@@ -22,7 +22,14 @@ export interface QuestionRef {
 }
 
 export type GameEvent =
-  | { type: 'QUESTION_OPENED'; questionId: string; position: number; closeAt: string }
+  | {
+      type: 'QUESTION_OPENED';
+      questionId: string;
+      position: number;
+      closeAt: string;
+      /** The host chose this question (resume from question N) instead of taking the next one. */
+      chosen?: true;
+    }
   | { type: 'QUESTION_CLOSED'; questionId: string; early: boolean }
   | { type: 'GAME_PAUSED' }
   | { type: 'GAME_RESUMED'; pausedMs: number }
@@ -68,6 +75,31 @@ export function openNextQuestion(
   }
   const q = nextQuestion(s, questions);
   if (!q) throw new DomainError('NO_MORE_QUESTIONS', 'There are no more questions');
+  return openQuestion(q, now);
+}
+
+/**
+ * Resume from question N: opens the question at `position`, earlier or later than the current
+ * one. Used after a restore or a disrupted question. Callers who already answered it keep
+ * their answer and are not asked again.
+ */
+export function openQuestionAt(
+  s: SessionState,
+  questions: readonly QuestionRef[],
+  position: number,
+  now: Date,
+): Transition {
+  const status = effectiveStatus(s, now);
+  if (status !== 'LOBBY' && status !== 'QUESTION_CLOSED') {
+    throw new DomainError('INVALID_TRANSITION', `Cannot open a question while ${status}`);
+  }
+  const q = questions.find((x) => x.position === position);
+  if (!q) throw new DomainError('NO_MORE_QUESTIONS', `There is no question ${position}`);
+  const t = openQuestion(q, now);
+  return { ...t, event: { ...t.event, chosen: true } as GameEvent };
+}
+
+function openQuestion(q: QuestionRef, now: Date): Transition {
   const closeAt = computeCloseAt(now, q);
   return {
     patch: {

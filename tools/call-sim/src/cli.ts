@@ -60,6 +60,11 @@ async function interactiveCall(
       r = await p.continue();
       continue;
     }
+    if (r.read?.record) {
+      const say = (await rl.question(`🎙  say your name? (Enter = yes, n = stay silent): `)).trim();
+      r = await p.record(say.toLowerCase() === 'n');
+      continue;
+    }
     if (r.read?.name.startsWith('pin') && pin) {
       console.log(`⌨  ${pin}`);
       r = await p.press(pin);

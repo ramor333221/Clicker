@@ -122,6 +122,8 @@ model Participant {
   /// Hidden-number callers play as a guest for one call only.
   isGuest       Boolean   @default(false) @map("is_guest")
   registeredAt  DateTime? @map("registered_at") @db.Timestamptz(3)
+  /// Set when the caller asked to be deleted: number, name and recording are gone, answers stay.
+  forgottenAt   DateTime? @map("forgotten_at") @db.Timestamptz(3)
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   sessions   SessionParticipant[]

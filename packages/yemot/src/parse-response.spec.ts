@@ -16,7 +16,7 @@ describe('parseYemotResponse', () => {
     );
     expect(parseYemotResponse(text)).toEqual({
       speech: ['הקישו', '3'],
-      read: { name: 'ans5', max: 1, min: 1, timeoutSec: 20, allowed: '123' },
+      read: { name: 'ans5', max: 1, min: 1, timeoutSec: 20, allowed: '123', record: null },
       hangup: false,
       continues: false,
     });

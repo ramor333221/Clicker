@@ -4,6 +4,10 @@ const base64Key = z
   .string()
   .refine((v) => Buffer.from(v, 'base64').length === 32, 'must be a base64-encoded 32-byte key');
 
+/** An empty value in .env means "not set". */
+const optional = <T extends z.ZodTypeAny>(t: T) =>
+  z.preprocess((v) => (v === '' ? undefined : v), t.optional());
+
 export const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3001),
@@ -16,6 +20,16 @@ export const EnvSchema = z.object({
   WEB_ORIGIN: z.string().url().default('http://localhost:3000'),
   /** A repeat of the previous request within this time after a playback reply counts as a retry. */
   IVR_RETRY_WINDOW_MS: z.coerce.number().int().min(0).max(10_000).default(1_500),
+  /** Yemot's web API, used to play and delete callers' recorded names. */
+  YEMOT_API_URL: z.string().url().default('https://www.call2all.co.il/ym/api'),
+  /** Yemot system number and password. Optional: without them, recorded names cannot be played. */
+  YEMOT_SYSTEM: optional(z.string().regex(/^\d+$/, 'digits only')),
+  YEMOT_PASSWORD: optional(z.string()),
+  /** Folder on the Yemot system where callers' recorded names are saved. */
+  YEMOT_NAMES_FOLDER: z
+    .string()
+    .regex(/^[A-Za-z0-9_/-]+$/, 'letters, digits, _ - / only')
+    .default('klikerim_names'),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

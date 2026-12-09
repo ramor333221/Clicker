@@ -51,7 +51,7 @@ async function newGame(mode: 'QUIZ' | 'POLL' = 'QUIZ') {
 
 /** Dials, enters the PIN and returns the phone once it is in the game. */
 async function join(p: FakePhone, pin: string) {
-  await p.dial();
+  await p.dialIn();
   await p.press(pin);
   return p;
 }
@@ -239,7 +239,7 @@ describe('failures and retries', () => {
     await g.act('CLOSE');
     await g.act('OPEN_NEXT');
     const again = phone('0501000030');
-    await again.dial();
+    await again.dialIn();
     expect(again.heard).toContain(he.welcomeBack);
     expect(again.heard).toContain('שאלה שתיים');
     const after = await s.prisma.sessionParticipant.findFirstOrThrow({
@@ -260,7 +260,7 @@ describe('failures and retries', () => {
     await first.hangup();
 
     const again = phone('0501000031');
-    await again.dial();
+    await again.dialIn();
     await playback();
     await again.continue();
     const second = await s.prisma.callState.findUniqueOrThrow({
@@ -282,7 +282,7 @@ describe('failures and retries', () => {
 
   it('hangs up after three wrong PINs', async () => {
     const p = phone('0501000040');
-    await p.dial();
+    await p.dialIn();
     await p.press('111111');
     await p.press('222222');
     await p.press('333333');
@@ -340,11 +340,65 @@ describe('failures and retries', () => {
   });
 });
 
+describe('caller registration', () => {
+  it('records a first-time caller once, then recognises them by number', async () => {
+    const p = phone('0507000001');
+    await p.dial();
+    expect(p.heard).toContain(he.sayName);
+    expect(p.last?.read?.record).toMatchObject({ folder: 'klikerim_names', maxSec: 3 });
+    await p.record();
+    expect(p.last?.read?.name).toMatch(/^pin/);
+
+    const row = await s.prisma.participant.findFirstOrThrow({
+      where: { registeredAt: { not: null }, nameAudioPath: { not: null } },
+      orderBy: { registeredAt: 'desc' },
+    });
+    expect(row.nameAudioPath).toBe(`klikerim_names/${row.id.replace(/-/g, '')}.wav`);
+
+    const again = phone('0507000001');
+    await again.dial();
+    expect(again.heard).not.toContain(he.sayName);
+    expect(again.last?.read?.name).toMatch(/^pin/);
+    expect(
+      await s.prisma.domainEvent.count({
+        where: {
+          type: 'PARTICIPANT_REGISTERED',
+          payload: { path: ['participantId'], equals: row.id },
+        },
+      }),
+    ).toBe(1);
+  });
+
+  it('lets a caller who says nothing join anyway, without a recording', async () => {
+    const p = phone('0507000002');
+    await p.dial();
+    await p.record(true);
+    expect(p.last?.read?.name).toMatch(/^pin/);
+    const events = await s.prisma.domainEvent.findMany({
+      where: { type: 'PARTICIPANT_REGISTERED' },
+    });
+    const mine = events.find((e) => (e.payload as { recorded: boolean }).recorded === false);
+    expect(mine).toBeDefined();
+    const row = await s.prisma.participant.findUniqueOrThrow({
+      where: { id: (mine!.payload as { participantId: string }).participantId },
+    });
+    expect(row.registeredAt).not.toBeNull();
+    expect(row.nameAudioPath).toBeNull();
+  });
+
+  it('never asks a hidden number for a name', async () => {
+    const p = phone(null);
+    await p.dial();
+    expect(p.heard).not.toContain(he.sayName);
+    expect(p.last?.read?.name).toMatch(/^pin/);
+  });
+});
+
 describe('database outage', () => {
   it('tells the caller about a technical problem instead of going silent', async () => {
     await s.pg.stop();
     const p = phone('0501000099');
-    await p.dial();
+    await p.dialIn();
     expect(p.heard).toContain(he.technicalProblem);
     expect(p.last?.hangup).toBe(true);
   });

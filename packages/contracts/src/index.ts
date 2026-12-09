@@ -50,10 +50,16 @@ export type CreateQuiz = z.infer<typeof CreateQuizSchema>;
 /** Host action on a live game. `version` is the optimistic lock the dashboard last saw. */
 export const GameActionSchema = z
   .object({
-    action: z.enum(['OPEN_NEXT', 'CLOSE', 'REVEAL', 'VOID', 'PAUSE', 'RESUME', 'END']),
+    action: z.enum(['OPEN_NEXT', 'OPEN_AT', 'CLOSE', 'REVEAL', 'VOID', 'PAUSE', 'RESUME', 'END']),
     version: z.number().int().min(0),
+    /** OPEN_AT only: the 1-based position of the question to open. */
+    position: z.number().int().min(1).max(100).optional(),
   })
-  .strict();
+  .strict()
+  .refine((a) => (a.action === 'OPEN_AT') === (a.position !== undefined), {
+    message: 'position is required with OPEN_AT, and only with it',
+    path: ['position'],
+  });
 export type GameAction = z.infer<typeof GameActionSchema>;
 
 export const LoginSchema = z
@@ -63,6 +69,19 @@ export const LoginSchema = z
   })
   .strict();
 export type Login = z.infer<typeof LoginSchema>;
+
+/** The host names a caller; an empty name clears it (the number is shown instead). */
+export const RenameCallerSchema = z
+  .object({
+    displayName: z
+      .string()
+      .trim()
+      .max(40)
+      .nullable()
+      .transform((v) => (v ? v : null)),
+  })
+  .strict();
+export type RenameCaller = z.infer<typeof RenameCallerSchema>;
 
 export const StartGameSchema = z.object({ quizId: z.string().uuid() }).strict();
 export type StartGame = z.infer<typeof StartGameSchema>;

@@ -1,6 +1,7 @@
 'use client';
 
 import { useParams } from 'next/navigation';
+import { useState } from 'react';
 import { AnswerBars } from '@/components/AnswerBars';
 import { Countdown } from '@/components/Countdown';
 import { Leaderboard } from '@/components/Leaderboard';
@@ -84,6 +85,9 @@ export default function GameControlPage() {
               <Button tone="sun" big disabled={busy} onClick={() => act('OPEN_NEXT')}>
                 ▶ פתיחת שאלה 1
               </Button>
+              {game.questionCount > 1 && (
+                <JumpTo count={game.questionCount} busy={busy} onOpen={(n) => act('OPEN_AT', n)} />
+              )}
             </div>
           )}
 
@@ -91,6 +95,11 @@ export default function GameControlPage() {
             <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center">
               <p className="font-display text-3xl">המשחק הסתיים</p>
               <p className="text-ink-soft">{game.participants} משתתפים</p>
+              {mode === 'QUIZ' && game.leaderboard.length > 0 && (
+                <div className="w-full max-w-sm text-right">
+                  <Leaderboard rows={game.leaderboard} limit={3} playable />
+                </div>
+              )}
               <ButtonLink href={`/history/${game.id}`} tone="primary" big>
                 לתוצאות המלאות
               </ButtonLink>
@@ -158,6 +167,9 @@ export default function GameControlPage() {
                   ❚❚ הפסקה
                 </Button>
               )}
+              {status === 'QUESTION_CLOSED' && (
+                <JumpTo count={game.questionCount} busy={busy} onOpen={(n) => act('OPEN_AT', n)} />
+              )}
               <span className="flex-1" />
               {(status === 'QUESTION_OPEN' || status === 'QUESTION_CLOSED') && (
                 <Button
@@ -215,7 +227,7 @@ export default function GameControlPage() {
           {mode === 'QUIZ' && (
             <Card>
               <h2 className="font-display mb-3 text-lg">מובילים</h2>
-              <Leaderboard rows={game.leaderboard} />
+              <Leaderboard rows={game.leaderboard} limit={10} playable />
             </Card>
           )}
           {game.recentJoins.length > 0 && status === 'LOBBY' && (
@@ -237,5 +249,49 @@ export default function GameControlPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Resume from question N: after a restore or a disrupted question, open any question. Callers who
+ * already answered it keep their answer; a voided question can be played again.
+ */
+function JumpTo({
+  count,
+  busy,
+  onOpen,
+}: {
+  count: number;
+  busy: boolean;
+  onOpen: (position: number) => void;
+}) {
+  const [n, setN] = useState(1);
+  return (
+    <span className="flex items-center gap-2 rounded-full bg-mist px-2 py-1.5">
+      <label htmlFor="jump-to" className="ps-2 text-sm text-ink-soft">
+        מעבר לשאלה
+      </label>
+      <select
+        id="jump-to"
+        value={n}
+        onChange={(e) => setN(Number(e.target.value))}
+        className="rounded-full border-2 border-lilac-line bg-white px-3 py-1.5"
+      >
+        {Array.from({ length: count }, (_, i) => (
+          <option key={i + 1} value={i + 1}>
+            {i + 1}
+          </option>
+        ))}
+      </select>
+      <Button
+        tone="ghost"
+        disabled={busy}
+        onClick={() => {
+          if (confirm(`לפתוח את שאלה ${n}? מי שכבר ענה עליה לא יישאל שוב.`)) onOpen(n);
+        }}
+      >
+        פתיחה
+      </Button>
+    </span>
   );
 }

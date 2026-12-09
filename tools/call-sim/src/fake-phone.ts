@@ -31,10 +31,27 @@ export class FakePhone {
     return this.send();
   }
 
+  /** Dials in and, on a first call, says a name when asked to. Then the PIN is expected. */
+  async dialIn(): Promise<ParsedResponse> {
+    const r = await this.dial();
+    return r.read?.record ? this.record() : r;
+  }
+
   /** Answers the pending read with keys. */
   press(digits: string): Promise<ParsedResponse> {
     const read = this.requireRead();
     this.values[read.name] = digits;
+    return this.send();
+  }
+
+  /**
+   * Speaks into a pending recording. Yemot then reports the saved file's path; `silent`
+   * plays a caller who says nothing (no file comes back).
+   */
+  record(silent = false): Promise<ParsedResponse> {
+    const read = this.requireRead();
+    if (!read.record) throw new Error(`Not recording. Last heard: ${this.heard}`);
+    this.values[read.name] = silent ? 'TIMEOUT' : `${read.record.folder}/${read.record.file}.wav`;
     return this.send();
   }
 

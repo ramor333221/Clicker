@@ -31,7 +31,7 @@ export function prisma(args: string[], env: NodeJS.ProcessEnv = process.env): st
 }
 
 /** A throwaway PostgreSQL 16 with all migrations applied, and the real app on a real port. */
-export async function startStack(): Promise<Stack> {
+export async function startStack(env: Record<string, string> = {}): Promise<Stack> {
   const pg = await new PostgreSqlContainer('postgres:16-alpine').start();
   Object.assign(process.env, {
     NODE_ENV: 'test',
@@ -42,6 +42,7 @@ export async function startStack(): Promise<Stack> {
     PHONE_ENC_KEY: randomBytes(32).toString('base64'),
     LOG_LEVEL: 'fatal',
     IVR_RETRY_WINDOW_MS: String(RETRY_WINDOW_MS),
+    ...env,
   });
   prisma(['migrate', 'deploy']);
 

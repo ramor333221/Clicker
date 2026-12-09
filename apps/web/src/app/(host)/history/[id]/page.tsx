@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { AnswerBars } from '@/components/AnswerBars';
+import { IntegrityCheck } from '@/components/IntegrityCheck';
 import { Leaderboard } from '@/components/Leaderboard';
 import { Card, ErrorNote, ModePill, Spinner } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -14,6 +15,8 @@ export default function GameResultsPage() {
   const [game, setGame] = useState<GameSnapshot | null>(null);
   const [results, setResults] = useState<QuestionResult[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     Promise.all([
@@ -26,7 +29,7 @@ export default function GameResultsPage() {
       },
       (e: Error) => setError(e.message),
     );
-  }, [id]);
+  }, [id, reload]);
 
   if (error) return <ErrorNote>{error}</ErrorNote>;
   if (!game || !results) return <Spinner />;
@@ -70,12 +73,17 @@ export default function GameResultsPage() {
             </Card>
           ))}
         </div>
-        {game.mode === 'QUIZ' && (
-          <Card className="self-start">
-            <h2 className="font-display mb-3 text-lg">דירוג סופי</h2>
-            <Leaderboard rows={game.leaderboard} limit={10} />
-          </Card>
-        )}
+        <div className="flex flex-col gap-6 self-start">
+          {game.mode === 'QUIZ' && (
+            <Card>
+              <h2 className="font-display mb-3 text-lg">דירוג סופי</h2>
+              <Leaderboard rows={game.leaderboard} limit={10} playable />
+            </Card>
+          )}
+          {game.mode === 'QUIZ' && (
+            <IntegrityCheck gameId={game.id} onRepaired={() => setReload((n) => n + 1)} />
+          )}
+        </div>
       </div>
     </div>
   );

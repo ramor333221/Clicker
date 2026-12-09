@@ -7,6 +7,7 @@ import { Logo } from './Logo';
 
 const links = [
   { href: '/quizzes', label: 'החידונים שלי' },
+  { href: '/callers', label: 'מתקשרים' },
   { href: '/history', label: 'היסטוריה' },
 ];
 

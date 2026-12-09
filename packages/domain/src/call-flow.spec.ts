@@ -121,6 +121,59 @@ describe('decideNext: joining', () => {
   });
 });
 
+describe('decideNext: registration', () => {
+  const firstCall = { needed: true, file: 'p1' };
+
+  it('asks a first-time caller to say their name before the PIN', () => {
+    const d = decideNext(ctx({ call: null, game: null, registration: firstCall }));
+    expect(texts(d.prompt.speech)).toEqual([he.welcome, he.sayName]);
+    expect(d.prompt.action).toEqual({ type: 'record', base: 'name', file: 'p1', maxSec: 3 });
+    expect(d.next.step).toBe('RECORD_NAME');
+    expect(d.effects).toEqual([]);
+  });
+
+  it('saves the registration and asks for the PIN once the name is recorded', () => {
+    const d = decideNext(
+      ctx({
+        call: call({ step: 'RECORD_NAME', sessionId: null }),
+        game: null,
+        input: 'names/p1.wav',
+      }),
+    );
+    expect(d.effects).toEqual([{ type: 'REGISTER', recorded: true }]);
+    expect(texts(d.prompt.speech)).toEqual([he.enterPin]);
+    expect(d.next.step).toBe('ENTER_PIN');
+  });
+
+  it('lets a silent caller go on without a recording', () => {
+    const d = decideNext(
+      ctx({ call: call({ step: 'RECORD_NAME', sessionId: null }), game: null, input: '' }),
+    );
+    expect(d.effects).toEqual([{ type: 'REGISTER', recorded: false }]);
+    expect(d.next.step).toBe('ENTER_PIN');
+  });
+
+  it('does not treat a recording as a PIN', () => {
+    const d = decideNext(
+      ctx({ call: call({ step: 'RECORD_NAME', sessionId: null }), game: game(), input: '123456' }),
+    );
+    expect(d.effects.some((e) => e.type === 'JOIN')).toBe(false);
+  });
+
+  it('skips recording for a known caller', () => {
+    const d = decideNext(
+      ctx({ call: null, game: null, registration: { needed: false, file: 'p1' } }),
+    );
+    expect(d.prompt.action.type).toBe('digits');
+  });
+
+  it('sends a redialling caller back into the game even if never registered', () => {
+    const d = decideNext(ctx({ call: null, rejoining: true, registration: firstCall }));
+    expect(texts(d.prompt.speech)[0]).toBe(he.welcomeBack);
+    expect(d.prompt.action.type).not.toBe('record');
+  });
+});
+
 describe('decideNext: waiting room', () => {
   it('re-checks silently while nothing changes', () => {
     const d = decideNext(ctx({ game: game({ status: 'QUESTION_CLOSED' }) }));
