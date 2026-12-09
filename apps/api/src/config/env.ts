@@ -25,6 +25,17 @@ export const EnvSchema = z.object({
   /** Yemot system number and password. Optional: without them, recorded names cannot be played. */
   YEMOT_SYSTEM: optional(z.string().regex(/^\d+$/, 'digits only')),
   YEMOT_PASSWORD: optional(z.string()),
+  // --- Defences on the phone line (see docs/security.md) ---
+  /** New calls one number may make in 10 minutes; more are refused with a short message. */
+  CALLS_PER_NUMBER_10MIN: z.coerce.number().int().min(1).default(20),
+  /** Wrong PINs one number may enter in an hour; after that it may not enter a PIN. */
+  PIN_FAILS_PER_NUMBER_HOUR: z.coerce.number().int().min(1).default(10),
+  /** Wrong PINs system-wide in one minute; above it, one wrong PIN ends the call. */
+  PIN_FAILS_SYSTEM_MINUTE: z.coerce.number().int().min(1).default(60),
+  /** Requests one call may make in 10 seconds (a real call makes a few). */
+  IVR_REQUESTS_PER_CALL_10S: z.coerce.number().int().min(1).default(40),
+  /** Optional: only these addresses (IPs or CIDR ranges, comma-separated) may call /ivr. */
+  YEMOT_ALLOWED_IPS: optional(z.string()),
   /** Folder on the Yemot system where callers' recorded names are saved. */
   YEMOT_NAMES_FOLDER: z
     .string()

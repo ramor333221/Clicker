@@ -9,6 +9,14 @@ export interface FakePhoneOptions {
   /** Yemot's call ID; a redial gets a new one. */
   callId?: string;
   dialled?: string;
+  /**
+   * Re-sends a request this many times when the server cannot be reached or answers 5xx (a
+   * restart), as Yemot does. Default 0: the first failure throws.
+   */
+  retries?: number;
+  retryDelayMs?: number;
+  /** Called after every request with its duration; `retried` counts the extra attempts. */
+  onRequest?: (info: { ms: number; ok: boolean; retried: number }) => void;
 }
 
 /**
@@ -107,10 +115,29 @@ export class FakePhone {
       ...this.values,
       ...extra,
     });
-    const res = await fetch(`${this.opts.baseUrl}/ivr/yemot?${q.toString()}`);
-    const body = await res.text();
-    if (!res.ok) throw new Error(`IVR request failed: ${res.status} ${body}`);
-    if (!extra.hangup) this.lastRaw = body;
-    return body;
+    const url = `${this.opts.baseUrl}/ivr/yemot?${q.toString()}`;
+    const started = performance.now();
+    for (let attempt = 0; ; attempt++) {
+      let failure: Error;
+      let final = false;
+      try {
+        const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+        const body = await res.text();
+        if (res.ok) {
+          if (!extra.hangup) this.lastRaw = body;
+          this.opts.onRequest?.({ ms: performance.now() - started, ok: true, retried: attempt });
+          return body;
+        }
+        failure = new Error(`IVR request failed: ${res.status} ${body}`);
+        final = res.status < 500; // a refusal: retrying will not help
+      } catch (e) {
+        failure = e instanceof Error ? e : new Error(String(e));
+      }
+      if (final || attempt >= (this.opts.retries ?? 0)) {
+        this.opts.onRequest?.({ ms: performance.now() - started, ok: false, retried: attempt });
+        throw failure;
+      }
+      await new Promise((r) => setTimeout(r, this.opts.retryDelayMs ?? 1_000));
+    }
   }
 }

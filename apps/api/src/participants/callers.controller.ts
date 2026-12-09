@@ -8,10 +8,16 @@ import {
   Param,
   ParseUUIDPipe,
   Patch,
+  Post,
   StreamableFile,
   UseGuards,
 } from '@nestjs/common';
-import { RenameCallerSchema, type RenameCaller } from '@klikerim/contracts';
+import {
+  BlockCallerSchema,
+  RenameCallerSchema,
+  type BlockCaller,
+  type RenameCaller,
+} from '@klikerim/contracts';
 import { HostAuthGuard } from '../auth/auth.guard';
 import { CurrentHost } from '../auth/current-host.decorator';
 import type { HostSession } from '../auth/session.service';
@@ -35,6 +41,22 @@ export class CallersController {
     @Body(new ZodPipe(RenameCallerSchema)) body: RenameCaller,
   ) {
     return this.callers.rename(host.hostId, id, body.displayName);
+  }
+
+  @Post(':id/block')
+  @HttpCode(204)
+  async block(
+    @CurrentHost() host: HostSession,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(BlockCallerSchema)) body: BlockCaller,
+  ) {
+    await this.callers.block(host.hostId, id, body.note);
+  }
+
+  @Delete(':id/block')
+  @HttpCode(204)
+  async unblock(@CurrentHost() host: HostSession, @Param('id', ParseUUIDPipe) id: string) {
+    await this.callers.unblock(host.hostId, id);
   }
 
   @Delete(':id')

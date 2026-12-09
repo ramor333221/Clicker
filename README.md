@@ -72,6 +72,14 @@ Whole stack in containers: `docker compose up --build`, then open http://localho
 - **Score check** (a game's results page, **בדיקת תקינות הניקוד**): compares each saved score with
   a fresh sum of the answers and with a replay of the audit log, and can rebuild the scores.
 
+## Security and emergencies
+
+The phone line limits repeat calls, PIN guessing and flooding on its own; the host can block a
+number on the Callers page. **מצב בטוח (safe mode)** in the top bar closes the line and freezes
+the dashboard in an emergency; `node dist/cli/safe-mode.js on|off` does the same from the server.
+`infra/rotate-secrets.sh` replaces a secret. Details, limits and procedures:
+[docs/security.md](docs/security.md).
+
 ## Try a game without a phone
 
 With the API running in development mode (`pnpm dev`):
@@ -82,6 +90,19 @@ export HOST_EMAIL=you@example.com HOST_PASSWORD=…     # a host from host:creat
 pnpm --filter @klikerim/call-sim sim demo --callers 20     # whole game, 20 simulated callers
 pnpm --filter @klikerim/call-sim sim call --pin 123456     # be one caller, from the keyboard
 ```
+
+### Load and crash tests
+
+```bash
+# 400 callers, polling as often as Yemot (every 4 s). Fails if an answer a caller was told was
+# saved is missing, a score is wrong, a call fails, or p95 latency is over 500 ms.
+pnpm --filter @klikerim/call-sim sim load --callers 400
+# The same game through Caddy, with the API container killed and restarted mid-question.
+pnpm --filter @klikerim/call-sim sim chaos --url http://localhost:8080 --callers 400
+```
+
+Change `--prefix` between runs less than 10 minutes apart, or the repeat-call limit refuses
+the same simulated numbers.
 
 ## Checks
 

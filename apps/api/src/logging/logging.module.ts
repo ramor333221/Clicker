@@ -23,10 +23,13 @@ import { stripQuery } from './redact';
             return m?.[1] ? decodeURIComponent(m[1]) : randomUUID();
           },
           serializers: {
-            req: (req: { id: unknown; method: string; url: string }) => ({
+            req: (req: { id: unknown; method: string; url: string; raw?: { ip?: string } }) => ({
               id: req.id,
               method: req.method,
               url: stripQuery(req.url),
+              // Phone requests come from Yemot's servers: their address is needed to fill in
+              // YEMOT_ALLOWED_IPS. Hosts' addresses are not logged.
+              ...(req.url.startsWith('/ivr') ? { ip: req.raw?.ip } : {}),
             }),
             res: (res: { statusCode: number }) => ({ statusCode: res.statusCode }),
           },

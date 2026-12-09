@@ -11,6 +11,8 @@ export interface CallerRow {
   /** Formatted number, for the host's eyes only. */
   phone: string | null;
   hasRecording: boolean;
+  /** The number is on the blocklist: its calls are refused. */
+  blocked: boolean;
   registeredAt: Date | null;
   games: number;
   lastPlayedAt: Date | null;
@@ -44,12 +46,22 @@ export class CallersService {
       },
       take: 2000,
     });
+    const hashes = rows.map((p) => p.phoneHash).filter((h): h is string => h !== null);
+    const blocked = new Set(
+      (
+        await this.prisma.blockedNumber.findMany({
+          where: { phoneHash: { in: hashes } },
+          select: { phoneHash: true },
+        })
+      ).map((b) => b.phoneHash),
+    );
     return rows
       .map((p) => ({
         id: p.id,
         displayName: p.displayName,
         phone: this.phone(p.phoneEnc),
         hasRecording: p.nameAudioPath !== null,
+        blocked: p.phoneHash !== null && blocked.has(p.phoneHash),
         registeredAt: p.registeredAt,
         games: p.sessions.length,
         lastPlayedAt: p.sessions[0]?.joinedAt ?? null,
@@ -93,6 +105,33 @@ export class CallersService {
       }),
     ]);
     if (p.nameAudioPath) await this.files.remove(p.nameAudioPath);
+  }
+
+  /** Blocks the caller's number: new calls from it hear "goodbye" and are hung up. */
+  async block(hostId: string, id: string, note: string | undefined): Promise<void> {
+    const p = await this.mine(hostId, id);
+    if (!p.phoneHash || !p.phoneEnc) throw new NotFoundException('This caller has no number');
+    await this.prisma.$transaction([
+      this.prisma.blockedNumber.upsert({
+        where: { phoneHash: p.phoneHash },
+        update: { note: note ?? null },
+        create: { phoneHash: p.phoneHash, phoneEnc: p.phoneEnc, note: note ?? null },
+      }),
+      this.prisma.domainEvent.create({
+        data: { type: 'NUMBER_BLOCKED', payload: { hostId, participantId: id } },
+      }),
+    ]);
+  }
+
+  async unblock(hostId: string, id: string): Promise<void> {
+    const p = await this.mine(hostId, id);
+    if (!p.phoneHash) return;
+    await this.prisma.$transaction([
+      this.prisma.blockedNumber.deleteMany({ where: { phoneHash: p.phoneHash } }),
+      this.prisma.domainEvent.create({
+        data: { type: 'NUMBER_UNBLOCKED', payload: { hostId, participantId: id } },
+      }),
+    ]);
   }
 
   /** The caller's recorded name, as WAV audio. */

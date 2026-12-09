@@ -9,12 +9,14 @@ import { ParticipantsModule } from './participants/participants.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { QuizModule } from './quiz/quiz.module';
 import { RealtimeModule } from './realtime/realtime.module';
+import { SystemModule } from './system/system.module';
 
 @Module({
   imports: [
     ConfigModule,
     LoggingModule,
     PrismaModule,
+    SystemModule,
     ParticipantsModule,
     AuthModule,
     HealthModule,

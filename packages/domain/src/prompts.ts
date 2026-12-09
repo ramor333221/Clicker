@@ -29,5 +29,7 @@ export const he = {
   finishedPlace: 'וסיימתם במקום',
   thanksForVoting: 'תודה שהשתתפתם',
   goodbye: 'להתראות',
+  lineClosed: 'הקו סגור כרגע אנא נסו שוב מאוחר יותר',
+  tooManyCalls: 'התקשרתם פעמים רבות בזמן קצר אנא נסו שוב מאוחר יותר',
   technicalProblem: 'יש תקלה טכנית אנא התקשרו שוב בעוד מספר דקות',
 } as const;

@@ -12,7 +12,9 @@
     "test:integration": "vitest run --dir test",
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
-    "host:create": "node dist/cli/create-host.js"
+    "host:create": "node dist/cli/create-host.js",
+    "safe-mode": "node dist/cli/safe-mode.js",
+    "phone-keys:rotate": "node dist/cli/rotate-phone-keys.js"
   },
   "dependencies": {
     "@klikerim/contracts": "workspace:*",
@@ -27,6 +29,7 @@
     "@node-rs/argon2": "^2.2.2",
     "@prisma/client": "^6.2.0",
     "cookie-parser": "^1.4.7",
+    "helmet": "^9.0.0",
     "jose": "^6.3.1",
     "nestjs-pino": "^4.2.0",
     "pg": "^8.23.1",
@@ -36,7 +39,7 @@
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "socket.io": "^4.8.4",
-    "zod": "^3.24.1"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@klikerim/call-sim": "workspace:*",

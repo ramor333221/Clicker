@@ -116,7 +116,7 @@ describe('decideNext: joining', () => {
         input: '123456',
       }),
     );
-    expect(d.effects).toEqual([]);
+    expect(d.effects).toEqual([{ type: 'PIN_FAILED' }]);
     expect(d.next.pinAttempts).toBe(1);
   });
 });
@@ -171,6 +171,46 @@ describe('decideNext: registration', () => {
     const d = decideNext(ctx({ call: null, rejoining: true, registration: firstCall }));
     expect(texts(d.prompt.speech)[0]).toBe(he.welcomeBack);
     expect(d.prompt.action.type).not.toBe('record');
+  });
+});
+
+describe('decideNext: PIN guessing limits', () => {
+  const atPin = call({ step: 'ENTER_PIN', sessionId: null });
+
+  it('counts every wrong PIN that was typed, but not a silent timeout', () => {
+    expect(decideNext(ctx({ call: atPin, game: null, input: '111111' })).effects).toEqual([
+      { type: 'PIN_FAILED' },
+    ]);
+    expect(decideNext(ctx({ call: atPin, game: null, input: '' })).effects).toEqual([]);
+  });
+
+  it('hangs up after one wrong PIN while guessing is high system-wide', () => {
+    const d = decideNext(ctx({ call: atPin, game: null, input: '111111', pinGuard: 'strict' }));
+    expect(d.prompt.action.type).toBe('hangup');
+    expect(d.next.step).toBe('FINISHED');
+  });
+
+  it('still lets a correct PIN in while guessing is high system-wide', () => {
+    const d = decideNext(
+      ctx({
+        call: atPin,
+        game: game({ status: 'LOBBY', currentQuestion: null }),
+        input: '123456',
+        pinGuard: 'strict',
+      }),
+    );
+    expect(d.effects).toEqual([{ type: 'JOIN', sessionId: 'g1' }]);
+  });
+
+  it('refuses a number that guessed too often, before it can type anything', () => {
+    const d = decideNext(ctx({ call: null, game: null, pinGuard: 'locked' }));
+    expect(texts(d.prompt.speech)).toEqual([he.tooManyAttempts]);
+    expect(d.prompt.action.type).toBe('hangup');
+  });
+
+  it('lets a locked number back into a game it already joined', () => {
+    const d = decideNext(ctx({ call: null, rejoining: true, pinGuard: 'locked' }));
+    expect(texts(d.prompt.speech)[0]).toBe(he.welcomeBack);
   });
 });
 

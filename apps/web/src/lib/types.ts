@@ -46,6 +46,8 @@ export interface Caller {
   displayName: string | null;
   phone: string | null;
   hasRecording: boolean;
+  /** Calls from this number are refused. */
+  blocked: boolean;
   registeredAt: string | null;
   games: number;
   lastPlayedAt: string | null;

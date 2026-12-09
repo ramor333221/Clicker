@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { api } from '@/lib/api';
 import { Logo } from './Logo';
+import { SafeModeSwitch } from './SafeMode';
 
 const links = [
   { href: '/quizzes', label: 'החידונים שלי' },
@@ -35,6 +36,7 @@ export function Nav() {
             </Link>
           );
         })}
+        <SafeModeSwitch />
         <button
           onClick={logout}
           className="rounded-full px-4 py-2 text-sm text-ink-soft hover:bg-mist-2"

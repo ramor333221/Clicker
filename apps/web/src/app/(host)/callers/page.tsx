@@ -54,6 +54,19 @@ export default function CallersPage() {
     }
   }
 
+  async function toggleBlock(c: Caller) {
+    const who = c.displayName ?? c.phone ?? 'המתקשר';
+    if (!c.blocked && !confirm(`לחסום את ${who}? שיחות מהמספר הזה ינותקו מיד, בכל המשחקים.`)) {
+      return;
+    }
+    try {
+      await api(`/api/callers/${c.id}/block`, { method: c.blocked ? 'DELETE' : 'POST', body: {} });
+      replace({ ...c, blocked: !c.blocked });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -86,7 +99,13 @@ export default function CallersPage() {
         <Card className="p-3">
           <ul className="flex flex-col">
             {shown.map((c) => (
-              <CallerRow key={c.id} caller={c} onSaved={replace} onForget={() => forget(c)} />
+              <CallerRow
+                key={c.id}
+                caller={c}
+                onSaved={replace}
+                onBlock={() => void toggleBlock(c)}
+                onForget={() => void forget(c)}
+              />
             ))}
           </ul>
         </Card>
@@ -101,10 +120,12 @@ export default function CallersPage() {
 function CallerRow({
   caller: c,
   onSaved,
+  onBlock,
   onForget,
 }: {
   caller: Caller;
   onSaved: (c: Caller) => void;
+  onBlock: () => void;
   onForget: () => void;
 }) {
   const [name, setName] = useState(c.displayName ?? '');
@@ -129,8 +150,13 @@ function CallerRow({
 
   return (
     <li className="flex flex-wrap items-center gap-4 rounded-3xl px-4 py-3 transition hover:bg-mist">
-      <span className="font-display w-36 shrink-0 text-ink-soft" dir="ltr">
+      <span className="font-display flex w-36 shrink-0 flex-col text-ink-soft" dir="ltr">
         {c.phone}
+        {c.blocked && (
+          <span className="w-fit rounded-full bg-[#FFF1EE] px-2 text-xs text-danger" dir="rtl">
+            חסום
+          </span>
+        )}
       </span>
       <form
         className="flex min-w-48 flex-1 items-center gap-2"
@@ -165,6 +191,12 @@ function CallerRow({
       <span className="w-28 text-sm text-ink-soft">
         {c.lastPlayedAt ? fmt.format(new Date(c.lastPlayedAt)) : ''}
       </span>
+      <button
+        onClick={onBlock}
+        className="rounded-full px-3 py-1.5 text-sm text-ink-soft hover:bg-mist-2"
+      >
+        {c.blocked ? 'ביטול חסימה' : 'חסימה'}
+      </button>
       <button
         onClick={onForget}
         className="rounded-full px-3 py-1.5 text-sm text-danger hover:bg-[#FFF1EE]"

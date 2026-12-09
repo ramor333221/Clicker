@@ -42,6 +42,8 @@ export async function startStack(env: Record<string, string> = {}): Promise<Stac
     PHONE_ENC_KEY: randomBytes(32).toString('base64'),
     LOG_LEVEL: 'fatal',
     IVR_RETRY_WINDOW_MS: String(RETRY_WINDOW_MS),
+    // Simulated callers poll far faster than Yemot; the flood limit has its own tests.
+    IVR_REQUESTS_PER_CALL_10S: '100000',
     ...env,
   });
   prisma(['migrate', 'deploy']);

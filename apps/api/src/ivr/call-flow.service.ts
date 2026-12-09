@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   decideNext,
+  prompts as he,
   type CallContext,
   type CallSnapshot,
   type Decision,
@@ -21,6 +22,7 @@ import type { Env } from '../config/env';
 import { loadGameView } from '../game/game-view';
 import { PhoneCrypto } from '../participants/phone-crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { SystemService } from '../system/system.service';
 
 type Db = Prisma.TransactionClient;
 
@@ -37,17 +39,26 @@ export class CallFlowService {
    */
   private readonly retryWindowMs: number;
   private readonly render: RenderOptions;
+  private readonly limits: Pick<
+    Env,
+    'CALLS_PER_NUMBER_10MIN' | 'PIN_FAILS_PER_NUMBER_HOUR' | 'PIN_FAILS_SYSTEM_MINUTE'
+  >;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly phones: PhoneCrypto,
+    private readonly system: SystemService,
     @Inject(ENV) env: Env,
   ) {
+    this.limits = env;
     this.retryWindowMs = env.IVR_RETRY_WINDOW_MS;
     this.render = { ...DEFAULT_RENDER_OPTIONS, recordFolder: env.YEMOT_NAMES_FOLDER };
   }
 
   async next(req: YemotRequest, now: Date = new Date()): Promise<string> {
+    // Safe mode: every step of every call hears a short "closed" message and is hung up.
+    if (await this.system.safeMode()) return closing([he.lineClosed]);
+
     return this.prisma.$transaction(
       async (db) => {
         const call = await this.lockCall(db, req.callId);
@@ -58,9 +69,31 @@ export class CallFlowService {
           if (call.pendingInput !== null || quick) return call.lastResponse;
         }
 
+        const phoneHash = req.phone ? this.phones.hash(req.phone) : null;
+        const isNew = call.seq === 0;
+
+        // A new call from a blocked number, or one that calls too often, ends here.
+        if (isNew && phoneHash) {
+          const refusal = await this.refuse(db, phoneHash, now);
+          if (refusal) {
+            const response = closing(refusal);
+            await db.callState.update({
+              where: { apiCallId: req.callId },
+              data: {
+                step: 'FINISHED',
+                seq: 1,
+                endedAt: now,
+                lastRequestHash: fingerprint,
+                lastResponse: response,
+              },
+            });
+            return response;
+          }
+        }
+
         const participantId = call.participantId ?? (await this.resolveParticipant(db, req.phone));
         const input = call.pendingInput ? req.values[call.pendingInput] : undefined;
-        const snapshot = call.seq === 0 ? null : toSnapshot(call);
+        const snapshot = isNew ? null : toSnapshot(call);
 
         const { game, rejoining } = await this.findGame(db, snapshot, participantId, input, now);
         const ctx: CallContext = {
@@ -69,12 +102,15 @@ export class CallFlowService {
           game,
           rejoining,
           registration: await this.registration(db, participantId),
+          ...(isNew || snapshot?.step === 'ENTER_PIN'
+            ? { pinGuard: await this.pinGuard(db, phoneHash, now) }
+            : {}),
           input,
           me: await this.loadMe(db, game, participantId),
         };
 
         const decision = decideNext(ctx);
-        await this.applyEffects(db, decision.effects, participantId, req.callId);
+        await this.applyEffects(db, decision.effects, participantId, req.callId, phoneHash);
         // Tell the dashboards: delivered when this transaction commits.
         const touched = decision.effects.find((e) => 'sessionId' in e)?.sessionId;
         if (touched) await db.$executeRaw`SELECT pg_notify('klikerim_game', ${touched})`;
@@ -131,6 +167,40 @@ export class CallFlowService {
       create: { phoneHash, phoneEnc: this.phones.encrypt(phone) },
     });
     return p.id;
+  }
+
+  /** Why a new call from this number is refused, if it is: the words the caller hears. */
+  private async refuse(db: Db, phoneHash: string, now: Date): Promise<string[] | null> {
+    const blocked = await db.blockedNumber.findUnique({
+      where: { phoneHash },
+      select: { phoneHash: true },
+    });
+    if (blocked) return [he.goodbye];
+    const recent = await db.callState.count({
+      where: {
+        participant: { phoneHash },
+        createdAt: { gte: new Date(now.getTime() - 10 * 60_000) },
+      },
+    });
+    return recent >= this.limits.CALLS_PER_NUMBER_10MIN ? [he.tooManyCalls, he.goodbye] : null;
+  }
+
+  /** PIN guessing limits: this number's wrong PINs in the last hour, everyone's in the last minute. */
+  private async pinGuard(
+    db: Db,
+    phoneHash: string | null,
+    now: Date,
+  ): Promise<'ok' | 'strict' | 'locked'> {
+    if (phoneHash) {
+      const mine = await db.pinFailure.count({
+        where: { phoneHash, createdAt: { gte: new Date(now.getTime() - 3_600_000) } },
+      });
+      if (mine >= this.limits.PIN_FAILS_PER_NUMBER_HOUR) return 'locked';
+    }
+    const everyone = await db.pinFailure.count({
+      where: { createdAt: { gte: new Date(now.getTime() - 60_000) } },
+    });
+    return everyone >= this.limits.PIN_FAILS_SYSTEM_MINUTE ? 'strict' : 'ok';
   }
 
   /** A known number that has never registered records its name once. Guests never do. */
@@ -221,9 +291,18 @@ export class CallFlowService {
     effects: Effect[],
     participantId: string,
     callId: string,
+    phoneHash: string | null,
   ): Promise<void> {
     for (const e of effects) {
       switch (e.type) {
+        case 'PIN_FAILED': {
+          await db.pinFailure.create({ data: { phoneHash } });
+          // Keep the table small: only the last day matters for the limits.
+          await db.pinFailure.deleteMany({
+            where: { createdAt: { lt: new Date(Date.now() - 86_400_000) } },
+          });
+          break;
+        }
         case 'JOIN': {
           const joined = await db.sessionParticipant.createMany({
             data: [{ sessionId: e.sessionId, participantId }],
@@ -335,4 +414,10 @@ function requestHash(req: YemotRequest): string {
     .map((k) => `${k}=${req.values[k]}`)
     .join('&');
   return createHash('sha256').update(`${req.callId}|${values}`).digest('hex');
+}
+
+/** Speaks, then hangs up: for refused calls and safe mode. */
+function closing(lines: string[]): string {
+  const speech = lines.map((text) => ({ kind: 'text' as const, text }));
+  return renderPrompt({ speech, action: { type: 'hangup' } }, null);
 }

@@ -1,5 +1,8 @@
 'use client';
 
+/** Fired on window when safe mode is found on or switched; detail is whether it is on. */
+export const SAFE_MODE_EVENT = 'klk:safe-mode';
+
 /** Error from the API with its HTTP status and message. */
 export class ApiError extends Error {
   constructor(
@@ -33,11 +36,17 @@ export async function api<T>(
   const text = await res.text();
   if (!res.ok) {
     let message = text;
+    let code: string | undefined;
     try {
-      const j = JSON.parse(text) as { message?: string | string[] };
+      const j = JSON.parse(text) as { message?: string | string[]; code?: string };
       message = Array.isArray(j.message) ? j.message.join(', ') : (j.message ?? text);
+      code = j.code;
     } catch {
       // not JSON
+    }
+    if (res.status === 503 && code === 'SAFE_MODE') {
+      window.dispatchEvent(new CustomEvent(SAFE_MODE_EVENT, { detail: true }));
+      message = 'מצב בטוח פעיל: אי אפשר לשנות דבר עד שיכובה';
     }
     throw new ApiError(res.status, message);
   }

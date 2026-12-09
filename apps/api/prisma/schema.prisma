@@ -214,3 +214,37 @@ model DomainEvent {
   @@index([sessionId, id])
   @@map("domain_events")
 }
+
+/// Numbers the host blocked: their calls are refused before anything else happens.
+model BlockedNumber {
+  phoneHash String   @id @map("phone_hash")
+  /// The number, encrypted, so the host can see what they blocked.
+  phoneEnc  String   @map("phone_enc")
+  note      String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("blocked_numbers")
+}
+
+/// Wrong PIN entries, for the per-number and system-wide guessing limits. Rows older than a day
+/// are pruned.
+model PinFailure {
+  id        BigInt   @id @default(autoincrement())
+  /// Null for hidden numbers.
+  phoneHash String?  @map("phone_hash")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@index([phoneHash, createdAt])
+  @@map("pin_failures")
+}
+
+/// Switches for the whole system: exactly one row (id = 1).
+model SystemSettings {
+  id        Int      @id @default(1)
+  /// Callers hear a short "closed" message and the dashboard is read-only.
+  safeMode  Boolean  @default(false) @map("safe_mode")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("system_settings")
+}

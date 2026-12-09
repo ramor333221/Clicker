@@ -53,6 +53,12 @@ export interface CallContext {
    * Absent or `needed: false` for known callers and hidden-number guests.
    */
   registration?: { needed: boolean; file: string };
+  /**
+   * PIN guessing limits. 'strict': many wrong PINs system-wide, so a wrong PIN ends the call at
+   * once. 'locked': this number made too many wrong guesses lately and may not enter a PIN.
+   * Absent means 'ok'.
+   */
+  pinGuard?: 'ok' | 'strict' | 'locked';
   /** The value the caller entered for the input we asked for; undefined if none arrived. */
   input: string | undefined;
   me: {
@@ -67,6 +73,8 @@ export interface CallContext {
 
 export type Effect =
   | { type: 'JOIN'; sessionId: string }
+  /** A PIN that matched no running game, for the guessing limits. */
+  | { type: 'PIN_FAILED' }
   /** The caller finished registration; `recorded` is false when no recording came back. */
   | { type: 'REGISTER'; recorded: boolean }
   | {
@@ -124,6 +132,13 @@ function onNewCall(ctx: CallContext): Decision {
   if (ctx.rejoining && ctx.game && ctx.game.status !== 'ENDED') {
     return waitingRoom(ctx, { ...fresh, sessionId: ctx.game.id }, [text(he.welcomeBack)]);
   }
+  if (ctx.pinGuard === 'locked') {
+    return {
+      prompt: say([he.tooManyAttempts], { type: 'hangup' }),
+      next: { ...fresh, step: 'FINISHED' },
+      effects: [],
+    };
+  }
   if (ctx.registration?.needed) {
     return {
       prompt: {
@@ -169,14 +184,19 @@ function onPin(ctx: CallContext, call: CallSnapshot): Decision {
     return { ...d, effects: [{ type: 'JOIN', sessionId: game.id }, ...d.effects] };
   }
   const attempts = call.pinAttempts + 1;
-  if (attempts >= MAX_PIN_ATTEMPTS) {
+  // Only a PIN that was actually typed counts as a guess; a silent timeout does not.
+  const guessed = (ctx.input?.trim() ?? '') !== '';
+  const effects: Effect[] = guessed ? [{ type: 'PIN_FAILED' }] : [];
+  const guard = ctx.pinGuard ?? 'ok';
+  if (attempts >= MAX_PIN_ATTEMPTS || (guessed && guard !== 'ok')) {
     return {
       prompt: say([he.pinNotFound, he.tooManyAttempts], { type: 'hangup' }),
       next: { ...call, step: 'FINISHED', pinAttempts: attempts },
-      effects: [],
+      effects,
     };
   }
-  return askPin({ ...call, pinAttempts: attempts }, [text(he.pinNotFound), text(he.tryAgain)]);
+  const d = askPin({ ...call, pinAttempts: attempts }, [text(he.pinNotFound), text(he.tryAgain)]);
+  return { ...d, effects };
 }
 
 /**

@@ -83,5 +83,12 @@ export const RenameCallerSchema = z
   .strict();
 export type RenameCaller = z.infer<typeof RenameCallerSchema>;
 
+export const SafeModeSchema = z.object({ on: z.boolean() }).strict();
+export type SafeMode = z.infer<typeof SafeModeSchema>;
+
+/** Block a caller's number (by caller ID, from the callers page). */
+export const BlockCallerSchema = z.object({ note: z.string().trim().max(200).optional() }).strict();
+export type BlockCaller = z.infer<typeof BlockCallerSchema>;
+
 export const StartGameSchema = z.object({ quizId: z.string().uuid() }).strict();
 export type StartGame = z.infer<typeof StartGameSchema>;

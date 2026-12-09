@@ -1,9 +1,27 @@
-import { Body, Controller, Get, Header, HttpCode, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  Inject,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { BadRequestException } from '@nestjs/common';
 import { prompts } from '@klikerim/domain';
-import { parseYemotRequest, renderTechnicalProblem, YemotRequestError } from '@klikerim/yemot';
+import {
+  parseYemotRequest,
+  renderPrompt,
+  renderTechnicalProblem,
+  YemotRequestError,
+} from '@klikerim/yemot';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
+import { ENV } from '../config/config.module';
+import type { Env } from '../config/env';
 import { CallFlowService } from './call-flow.service';
+import { CallRateLimiter } from './call-rate-limiter';
 import { YemotTokenGuard } from './yemot-token.guard';
 
 type Params = Record<string, string | string[] | undefined>;
@@ -15,10 +33,15 @@ type Params = Record<string, string | string[] | undefined>;
 @Controller('ivr/yemot')
 @UseGuards(YemotTokenGuard)
 export class YemotController {
+  private readonly limiter: CallRateLimiter;
+
   constructor(
     private readonly calls: CallFlowService,
     @InjectPinoLogger(YemotController.name) private readonly log: PinoLogger,
-  ) {}
+    @Inject(ENV) env: Env,
+  ) {
+    this.limiter = new CallRateLimiter(env.IVR_REQUESTS_PER_CALL_10S);
+  }
 
   @Get()
   @HttpCode(200)
@@ -41,6 +64,13 @@ export class YemotController {
     } catch (e) {
       if (e instanceof YemotRequestError) throw new BadRequestException(e.message);
       throw e;
+    }
+    if (!req.hangup && !this.limiter.allow(req.callId)) {
+      this.log.warn({ callId: req.callId }, 'IVR call over its request limit');
+      return renderPrompt(
+        { speech: [{ kind: 'text', text: prompts.goodbye }], action: { type: 'hangup' } },
+        null,
+      );
     }
     try {
       if (req.hangup) {
