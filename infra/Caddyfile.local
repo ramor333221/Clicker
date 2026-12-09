@@ -1,0 +1,10 @@
+# Local: plain HTTP on :80 inside the container (published as 8080).
+:80 {
+	@api path /ivr/* /api/* /ws/* /health /ready
+	handle @api {
+		reverse_proxy api:3001
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+}

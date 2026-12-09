@@ -1,0 +1,55 @@
+# Local full stack, built from source:  docker compose up --build
+# Open http://localhost:8080 (dashboard) and http://localhost:8080/ready (API).
+# Database only, for `pnpm dev`:          docker compose up -d postgres
+name: klikerim
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-klikerim}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      POSTGRES_DB: ${POSTGRES_DB:-klikerim}
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: { context: ., dockerfile: apps/api/Dockerfile, secrets: [extra_ca] }
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-klikerim}:${POSTGRES_PASSWORD:-change-me}@postgres:5432/${POSTGRES_DB:-klikerim}?schema=public
+    depends_on:
+      postgres: { condition: service_healthy }
+    stop_grace_period: 15s
+
+  web:
+    build: { context: ., dockerfile: apps/web/Dockerfile, secrets: [extra_ca] }
+    restart: unless-stopped
+    depends_on: [api]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - '8080:80'
+    volumes:
+      - ./infra/Caddyfile.local:/etc/caddy/Caddyfile:ro
+    depends_on: [api, web]
+
+volumes:
+  pgdata:
+
+# Extra root certificates for image builds behind an HTTPS-inspecting filter (see .env.example).
+secrets:
+  extra_ca:
+    file: ${EXTRA_CA_FILE:-./infra/no-extra-ca.pem}

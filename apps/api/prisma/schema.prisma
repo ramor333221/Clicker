@@ -1,0 +1,204 @@
+// Klikerim data model. PostgreSQL is the single source of truth:
+// every fact needed to resume a call or a game lives in a table.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum QuizMode {
+  QUIZ
+  POLL
+}
+
+/// Life cycle of one live game.
+/// LOBBY -> QUESTION_OPEN -> QUESTION_CLOSED -> (QUESTION_OPEN ...) -> ENDED
+/// PAUSED can be entered from QUESTION_OPEN or QUESTION_CLOSED.
+enum SessionStatus {
+  LOBBY
+  QUESTION_OPEN
+  QUESTION_CLOSED
+  PAUSED
+  ENDED
+}
+
+/// Where a live call is in the phone menu.
+enum CallStep {
+  RECORD_NAME
+  ENTER_PIN
+  WAITING
+  HEARING_QUESTION
+  AWAITING_ANSWER
+  FINISHED
+}
+
+model Host {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  quizzes Quiz[]
+
+  @@map("hosts")
+}
+
+model Quiz {
+  id        String   @id @default(uuid()) @db.Uuid
+  hostId    String   @map("host_id") @db.Uuid
+  title     String
+  mode      QuizMode
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  host      Host          @relation(fields: [hostId], references: [id], onDelete: Cascade)
+  questions Question[]
+  sessions  GameSession[]
+
+  @@index([hostId])
+  @@map("quizzes")
+}
+
+model Question {
+  id            String @id @default(uuid()) @db.Uuid
+  quizId        String @map("quiz_id") @db.Uuid
+  position      Int
+  text          String
+  /// 2-4 option labels, in key order (key 1 = options[0]).
+  options       Json   @db.JsonB
+  /// 1-based key of the correct option; null for polls.
+  correctOption Int?   @map("correct_option") @db.SmallInt
+  timeLimitSec  Int    @map("time_limit_sec") @db.SmallInt
+
+  quiz    Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  answers Answer[]
+
+  @@unique([quizId, position])
+  @@map("questions")
+}
+
+model GameSession {
+  id                String        @id @default(uuid()) @db.Uuid
+  quizId            String        @map("quiz_id") @db.Uuid
+  /// 6 digits. Unique only while the game is not ENDED (partial index in migration).
+  pin               String        @db.Char(6)
+  status            SessionStatus @default(LOBBY)
+  currentQuestionId String?       @map("current_question_id") @db.Uuid
+  questionOpenedAt  DateTime?     @map("question_opened_at") @db.Timestamptz(3)
+  /// The question closes for everyone when now() >= question_close_at.
+  questionCloseAt   DateTime?     @map("question_close_at") @db.Timestamptz(3)
+  pausedAt          DateTime?     @map("paused_at") @db.Timestamptz(3)
+  /// Status to return to when a pause ends.
+  pausedFrom        SessionStatus? @map("paused_from")
+  /// Optimistic lock: host actions update WHERE version = :expected.
+  version           Int           @default(0)
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  endedAt           DateTime?     @map("ended_at") @db.Timestamptz(3)
+
+  quiz         Quiz                 @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  participants SessionParticipant[]
+  answers      Answer[]
+  callStates   CallState[]
+  events       DomainEvent[]
+
+  @@index([pin])
+  @@map("game_sessions")
+}
+
+model Participant {
+  id            String    @id @default(uuid()) @db.Uuid
+  /// HMAC-SHA256 of the phone number: lets us find a caller without storing the number in clear.
+  phoneHash     String?   @unique @map("phone_hash")
+  /// AES-256-GCM encrypted phone number, shown only to the host.
+  phoneEnc      String?   @map("phone_enc")
+  displayName   String?   @map("display_name")
+  nameAudioPath String?   @map("name_audio_path")
+  /// Hidden-number callers play as a guest for one call only.
+  isGuest       Boolean   @default(false) @map("is_guest")
+  registeredAt  DateTime? @map("registered_at") @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  sessions   SessionParticipant[]
+  answers    Answer[]
+  callStates CallState[]
+
+  @@map("participants")
+}
+
+model SessionParticipant {
+  sessionId     String   @map("session_id") @db.Uuid
+  participantId String   @map("participant_id") @db.Uuid
+  score         Int      @default(0)
+  /// Sum of answer times in ms across the game; breaks ties (smaller wins).
+  totalAnswerMs Int      @default(0) @map("total_answer_ms")
+  joinedAt      DateTime @default(now()) @map("joined_at") @db.Timestamptz(3)
+
+  session     GameSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  participant Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+
+  @@id([sessionId, participantId])
+  @@index([sessionId, score(sort: Desc)])
+  @@map("session_participants")
+}
+
+model Answer {
+  id            String   @id @default(uuid()) @db.Uuid
+  sessionId     String   @map("session_id") @db.Uuid
+  questionId    String   @map("question_id") @db.Uuid
+  participantId String   @map("participant_id") @db.Uuid
+  /// 1-based key the caller pressed.
+  option        Int      @db.SmallInt
+  answeredAt    DateTime @map("answered_at") @db.Timestamptz(3)
+  /// Time from question_heard_at to the keypress.
+  answerMs      Int      @map("answer_ms")
+  points        Int      @default(0)
+  /// Set when the host voids the question; voided answers score 0.
+  voided        Boolean  @default(false)
+
+  session     GameSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  question    Question    @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  participant Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+
+  /// One answer per caller per question: duplicates become a no-op.
+  @@unique([sessionId, questionId, participantId])
+  @@index([sessionId, questionId])
+  @@map("answers")
+}
+
+model CallState {
+  apiCallId       String    @id @map("api_call_id")
+  participantId   String?   @map("participant_id") @db.Uuid
+  sessionId       String?   @map("session_id") @db.Uuid
+  step            CallStep
+  /// The question this call last heard, and when playback finished.
+  questionId      String?   @map("question_id") @db.Uuid
+  questionHeardAt DateTime? @map("question_heard_at") @db.Timestamptz(3)
+  pinAttempts     Int       @default(0) @map("pin_attempts") @db.SmallInt
+  endedAt         DateTime? @map("ended_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  participant Participant? @relation(fields: [participantId], references: [id], onDelete: SetNull)
+  session     GameSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+  @@index([sessionId])
+  @@map("call_states")
+}
+
+/// Append-only audit log. Every state change writes one row in the same transaction.
+model DomainEvent {
+  id        BigInt   @id @default(autoincrement())
+  sessionId String?  @map("session_id") @db.Uuid
+  type      String
+  payload   Json     @db.JsonB
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  session GameSession? @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, id])
+  @@map("domain_events")
+}

@@ -1,0 +1,31 @@
+# Production: Caddy gets and renews a free HTTPS certificate for {$DOMAIN}.
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	@api path /ivr/* /api/* /ws/* /health /ready
+	handle @api {
+		reverse_proxy api:3001 {
+			health_uri /health
+		}
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+
+	# Never write query strings to the access log: the Yemot token lives there.
+	log {
+		output stdout
+		format filter {
+			request>uri query {
+				delete token
+				delete ApiPhone
+				delete ApiRealPhone
+			}
+		}
+	}
+}
