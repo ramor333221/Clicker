@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest';
+import {
+  closeQuestion,
+  effectiveStatus,
+  endGame,
+  generatePin,
+  openNextQuestion,
+  pauseGame,
+  resumeGame,
+  type QuestionRef,
+  type SessionState,
+} from './game';
+import { computeCloseAt } from './timing';
+import { DomainError } from './types';
+
+const t0 = new Date('2026-12-09T10:00:00.000Z');
+const at = (sec: number) => new Date(t0.getTime() + sec * 1_000);
+
+const questions: QuestionRef[] = [
+  { id: 'q2', position: 2, text: 'שאלה שנייה', options: ['א', 'ב'], timeLimitSec: 10 },
+  { id: 'q1', position: 1, text: 'שאלה ראשונה', options: ['א', 'ב', 'ג'], timeLimitSec: 20 },
+];
+
+const lobby: SessionState = {
+  status: 'LOBBY',
+  currentQuestionId: null,
+  questionOpenedAt: null,
+  questionCloseAt: null,
+  pausedAt: null,
+  pausedFrom: null,
+};
+
+function apply(s: SessionState, t: { patch: Partial<SessionState> }): SessionState {
+  return { ...s, ...t.patch };
+}
+
+describe('game state machine', () => {
+  it('opens the first question by position from the lobby', () => {
+    const t = openNextQuestion(lobby, questions, t0);
+    expect(t.patch.status).toBe('QUESTION_OPEN');
+    expect(t.patch.currentQuestionId).toBe('q1');
+    expect(t.patch.questionCloseAt).toEqual(computeCloseAt(t0, questions[1]!));
+    expect(t.event.type).toBe('QUESTION_OPENED');
+  });
+
+  it('closes a question for everyone after its close time without any host action', () => {
+    const open = apply(lobby, openNextQuestion(lobby, questions, t0));
+    expect(effectiveStatus(open, at(1))).toBe('QUESTION_OPEN');
+    expect(effectiveStatus(open, open.questionCloseAt!)).toBe('QUESTION_CLOSED');
+  });
+
+  it('refuses to open a question while one is still open', () => {
+    const open = apply(lobby, openNextQuestion(lobby, questions, t0));
+    expect(() => openNextQuestion(open, questions, at(1))).toThrow(DomainError);
+  });
+
+  it('opens the next question once the current one has timed out', () => {
+    const open = apply(lobby, openNextQuestion(lobby, questions, t0));
+    const t = openNextQuestion(open, questions, at(600));
+    expect(t.patch.currentQuestionId).toBe('q2');
+  });
+
+  it('reports when there are no more questions', () => {
+    let s = apply(lobby, openNextQuestion(lobby, questions, t0));
+    s = apply(s, closeQuestion(s, at(5)));
+    s = apply(s, openNextQuestion(s, questions, at(6)));
+    s = apply(s, closeQuestion(s, at(7)));
+    expect(() => openNextQuestion(s, questions, at(8))).toThrowError(
+      expect.objectContaining({ code: 'NO_MORE_QUESTIONS' }),
+    );
+  });
+
+  it('closing early moves the close time to now', () => {
+    const open = apply(lobby, openNextQuestion(lobby, questions, t0));
+    const t = closeQuestion(open, at(3));
+    expect(t.patch).toMatchObject({ status: 'QUESTION_CLOSED', questionCloseAt: at(3) });
+    expect(t.event).toMatchObject({ type: 'QUESTION_CLOSED', early: true });
+  });
+
+  it('resuming shifts every deadline by the length of the pause', () => {
+    const open = apply(lobby, openNextQuestion(lobby, questions, t0));
+    const paused = apply(open, pauseGame(open, at(5)));
+    expect(paused.status).toBe('PAUSED');
+
+    const r = resumeGame(paused, at(65));
+    expect(r.shiftMs).toBe(60_000);
+    expect(r.patch.status).toBe('QUESTION_OPEN');
+    expect(r.patch.questionCloseAt!.getTime()).toBe(open.questionCloseAt!.getTime() + 60_000);
+  });
+
+  it('cannot resume a game that is not paused', () => {
+    expect(() => resumeGame(lobby, t0)).toThrowError(
+      expect.objectContaining({ code: 'NOT_PAUSED' }),
+    );
+  });
+
+  it('ends from any state but only once', () => {
+    const ended = apply(lobby, endGame(lobby, t0));
+    expect(ended.status).toBe('ENDED');
+    expect(() => endGame(ended, at(1))).toThrow(DomainError);
+  });
+
+  it('generates 6-digit PINs that do not start with 0', () => {
+    expect(generatePin(() => 0)).toBe('100000');
+    expect(generatePin(() => 0.999999)).toBe('999999');
+    expect(generatePin()).toMatch(/^[1-9]\d{5}$/);
+  });
+});

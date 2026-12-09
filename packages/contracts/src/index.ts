@@ -1,0 +1,57 @@
+import { z } from 'zod';
+
+export const QuizModeSchema = z.enum(['QUIZ', 'POLL']);
+
+export const QuestionInputSchema = z
+  .object({
+    text: z.string().trim().min(1).max(300),
+    options: z.array(z.string().trim().min(1).max(80)).min(2).max(4),
+    /** 1-based key of the correct option. Required in a quiz, absent in a poll. */
+    correctOption: z.number().int().min(1).max(4).nullable().default(null),
+    timeLimitSec: z.number().int().min(5).max(60).default(20),
+  })
+  .strict()
+  .refine((q) => q.correctOption === null || q.correctOption <= q.options.length, {
+    message: 'correctOption must point at one of the options',
+    path: ['correctOption'],
+  });
+
+export const CreateQuizSchema = z
+  .object({
+    title: z.string().trim().min(1).max(120),
+    mode: QuizModeSchema,
+    questions: z.array(QuestionInputSchema).min(1).max(100),
+  })
+  .strict()
+  .superRefine((quiz, ctx) => {
+    quiz.questions.forEach((q, i) => {
+      if (quiz.mode === 'QUIZ' && q.correctOption === null) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['questions', i, 'correctOption'],
+          message: 'A quiz question needs a correct option',
+        });
+      }
+      if (quiz.mode === 'POLL' && q.correctOption !== null) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['questions', i, 'correctOption'],
+          message: 'A poll question has no correct option',
+        });
+      }
+    });
+  });
+
+export type QuizMode = z.infer<typeof QuizModeSchema>;
+export type QuestionInput = z.infer<typeof QuestionInputSchema>;
+export type CreateQuizInput = z.input<typeof CreateQuizSchema>;
+export type CreateQuiz = z.infer<typeof CreateQuizSchema>;
+
+/** Host action on a live game. `version` is the optimistic lock the dashboard last saw. */
+export const GameActionSchema = z
+  .object({
+    action: z.enum(['OPEN_NEXT', 'CLOSE', 'PAUSE', 'RESUME', 'END']),
+    version: z.number().int().min(0),
+  })
+  .strict();
+export type GameAction = z.infer<typeof GameActionSchema>;

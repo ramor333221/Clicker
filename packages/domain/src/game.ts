@@ -1,0 +1,139 @@
+import { DomainError, type SessionStatus } from './types';
+import { computeCloseAt } from './timing';
+
+/** The persisted fields of a game that host actions read and change. */
+export interface SessionState {
+  status: SessionStatus;
+  currentQuestionId: string | null;
+  questionOpenedAt: Date | null;
+  questionCloseAt: Date | null;
+  pausedAt: Date | null;
+  pausedFrom: SessionStatus | null;
+}
+
+export interface QuestionRef {
+  id: string;
+  position: number;
+  text: string;
+  options: readonly string[];
+  timeLimitSec: number;
+}
+
+export type GameEvent =
+  | { type: 'QUESTION_OPENED'; questionId: string; position: number; closeAt: string }
+  | { type: 'QUESTION_CLOSED'; questionId: string; early: boolean }
+  | { type: 'GAME_PAUSED' }
+  | { type: 'GAME_RESUMED'; pausedMs: number }
+  | { type: 'GAME_ENDED' };
+
+export interface Transition {
+  patch: Partial<SessionState> & { endedAt?: Date };
+  event: GameEvent;
+  /** On resume: how far every saved deadline moves forward. */
+  shiftMs?: number;
+}
+
+/** Timers are data: an open question past its close time is closed, whoever asks. */
+export function effectiveStatus(s: SessionState, now: Date): SessionStatus {
+  if (s.status === 'QUESTION_OPEN' && s.questionCloseAt && now >= s.questionCloseAt) {
+    return 'QUESTION_CLOSED';
+  }
+  return s.status;
+}
+
+/** The question after the current one, by position; the first one from the lobby. */
+export function nextQuestion(
+  s: SessionState,
+  questions: readonly QuestionRef[],
+): QuestionRef | undefined {
+  const sorted = [...questions].sort((a, b) => a.position - b.position);
+  if (!s.currentQuestionId) return sorted[0];
+  const current = sorted.find((q) => q.id === s.currentQuestionId);
+  if (!current) return sorted[0];
+  return sorted.find((q) => q.position > current.position);
+}
+
+export function openNextQuestion(
+  s: SessionState,
+  questions: readonly QuestionRef[],
+  now: Date,
+): Transition {
+  const status = effectiveStatus(s, now);
+  if (status !== 'LOBBY' && status !== 'QUESTION_CLOSED') {
+    throw new DomainError('INVALID_TRANSITION', `Cannot open a question while ${status}`);
+  }
+  const q = nextQuestion(s, questions);
+  if (!q) throw new DomainError('NO_MORE_QUESTIONS', 'There are no more questions');
+  const closeAt = computeCloseAt(now, q);
+  return {
+    patch: {
+      status: 'QUESTION_OPEN',
+      currentQuestionId: q.id,
+      questionOpenedAt: now,
+      questionCloseAt: closeAt,
+    },
+    event: {
+      type: 'QUESTION_OPENED',
+      questionId: q.id,
+      position: q.position,
+      closeAt: closeAt.toISOString(),
+    },
+  };
+}
+
+export function closeQuestion(s: SessionState, now: Date): Transition {
+  if (s.status !== 'QUESTION_OPEN' || !s.currentQuestionId) {
+    throw new DomainError('NO_OPEN_QUESTION', 'No question is open');
+  }
+  const early = !s.questionCloseAt || now < s.questionCloseAt;
+  return {
+    patch: { status: 'QUESTION_CLOSED', questionCloseAt: early ? now : s.questionCloseAt },
+    event: { type: 'QUESTION_CLOSED', questionId: s.currentQuestionId, early },
+  };
+}
+
+export function pauseGame(s: SessionState, now: Date): Transition {
+  const status = effectiveStatus(s, now);
+  if (status === 'PAUSED' || status === 'ENDED') {
+    throw new DomainError('INVALID_TRANSITION', `Cannot pause while ${status}`);
+  }
+  return {
+    patch: { status: 'PAUSED', pausedAt: now, pausedFrom: status },
+    event: { type: 'GAME_PAUSED' },
+  };
+}
+
+/** Resuming moves every deadline forward by the length of the pause. */
+export function resumeGame(s: SessionState, now: Date): Transition {
+  if (s.status !== 'PAUSED' || !s.pausedAt) {
+    throw new DomainError('NOT_PAUSED', 'The game is not paused');
+  }
+  const shiftMs = Math.max(0, now.getTime() - s.pausedAt.getTime());
+  const shift = (d: Date | null) => (d ? new Date(d.getTime() + shiftMs) : null);
+  return {
+    patch: {
+      status: s.pausedFrom ?? 'LOBBY',
+      pausedAt: null,
+      pausedFrom: null,
+      questionOpenedAt: shift(s.questionOpenedAt),
+      questionCloseAt: shift(s.questionCloseAt),
+    },
+    event: { type: 'GAME_RESUMED', pausedMs: shiftMs },
+    shiftMs,
+  };
+}
+
+export function endGame(s: SessionState, now: Date): Transition {
+  if (s.status === 'ENDED') {
+    throw new DomainError('INVALID_TRANSITION', 'The game has already ended');
+  }
+  return {
+    patch: { status: 'ENDED', pausedAt: null, pausedFrom: null, endedAt: now },
+    event: { type: 'GAME_ENDED' },
+  };
+}
+
+/** A random 6-digit PIN that does not start with 0 (easier to say aloud). */
+export function generatePin(random: () => number = Math.random): string {
+  return String(100_000 + Math.floor(random() * 900_000));
+}

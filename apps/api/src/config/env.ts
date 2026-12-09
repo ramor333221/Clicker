@@ -14,6 +14,8 @@ export const EnvSchema = z.object({
   PHONE_HASH_KEY: base64Key,
   PHONE_ENC_KEY: base64Key,
   WEB_ORIGIN: z.string().url().default('http://localhost:3000'),
+  /** A repeat of the previous request within this time after a playback reply counts as a retry. */
+  IVR_RETRY_WINDOW_MS: z.coerce.number().int().min(0).max(10_000).default(1_500),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

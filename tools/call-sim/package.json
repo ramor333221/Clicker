@@ -1,0 +1,29 @@
+{
+  "name": "@klikerim/call-sim",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Fake phone: sends the HTTP requests Yemot would send, for tests, demos and load tests.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "call-sim": "dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "lint": "eslint src",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "sim": "node dist/cli.js"
+  },
+  "dependencies": {
+    "@klikerim/contracts": "workspace:*",
+    "@klikerim/yemot": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.5",
+    "vitest": "^3.0.0"
+  }
+}

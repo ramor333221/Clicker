@@ -35,6 +35,15 @@ importers:
 
   apps/api:
     dependencies:
+      '@klikerim/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@klikerim/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
+      '@klikerim/yemot':
+        specifier: workspace:*
+        version: link:../../packages/yemot
       '@nestjs/common':
         specifier: ^11.0.0
         version: 11.2.12(reflect-metadata@0.2.2)(rxjs@7.8.2)
@@ -69,6 +78,9 @@ importers:
         specifier: ^3.24.1
         version: 3.25.76
     devDependencies:
+      '@klikerim/call-sim':
+        specifier: workspace:*
+        version: link:../../tools/call-sim
       '@nestjs/cli':
         specifier: ^11.0.0
         version: 11.0.24(@swc/core@1.16.30)(@types/node@22.20.7)(esbuild@0.28.2)(lightningcss@1.33.0)(prettier@3.10.2)
@@ -130,6 +142,57 @@ importers:
       tailwindcss:
         specifier: ^4.0.0
         version: 4.3.5
+
+  packages/contracts:
+    dependencies:
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.5
+        version: 22.20.7
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/node@22.20.7)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(yaml@2.9.1)
+
+  packages/domain:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.5
+        version: 22.20.7
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/node@22.20.7)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(yaml@2.9.1)
+
+  packages/yemot:
+    dependencies:
+      '@klikerim/domain':
+        specifier: workspace:*
+        version: link:../domain
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.5
+        version: 22.20.7
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/node@22.20.7)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(yaml@2.9.1)
+
+  tools/call-sim:
+    dependencies:
+      '@klikerim/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@klikerim/yemot':
+        specifier: workspace:*
+        version: link:../../packages/yemot
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.5
+        version: 22.20.7
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/node@22.20.7)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(yaml@2.9.1)
 
 packages:
 

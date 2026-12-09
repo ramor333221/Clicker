@@ -1,0 +1,25 @@
+{
+  "name": "@klikerim/yemot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Typed parser and response builder for the Yemot HaMashiach API extension text format.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
+    "lint": "eslint src",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@klikerim/domain": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.5",
+    "vitest": "^3.0.0"
+  }
+}

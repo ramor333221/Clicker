@@ -178,6 +178,13 @@ model CallState {
   questionId      String?   @map("question_id") @db.Uuid
   questionHeardAt DateTime? @map("question_heard_at") @db.Timestamptz(3)
   pinAttempts     Int       @default(0) @map("pin_attempts") @db.SmallInt
+  /// Steps taken in this call; 0 means no request has been handled yet.
+  seq             Int       @default(0)
+  /// Name of the value we asked Yemot to collect on the last step (unique per step, e.g. ans7).
+  pendingInput    String?   @map("pending_input")
+  /// Fingerprint of the last request handled and the reply sent: an exact retry gets the same reply.
+  lastRequestHash String?   @map("last_request_hash")
+  lastResponse    String?   @map("last_response")
   endedAt         DateTime? @map("ended_at") @db.Timestamptz(3)
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -186,6 +193,7 @@ model CallState {
   session     GameSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
 
   @@index([sessionId])
+  @@index([participantId, questionId], map: "call_states_participant_question_idx")
   @@map("call_states")
 }
 

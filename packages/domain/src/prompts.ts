@@ -1,0 +1,32 @@
+/**
+ * Everything callers hear, in Hebrew. Plain words only: the telephony adapter
+ * strips characters its text format reserves.
+ */
+export const he = {
+  welcome: 'ברוכים הבאים לקליקרים',
+  welcomeBack: 'ברוכים השבים',
+  enterPin: 'הקישו את קוד המשחק בן שש הספרות',
+  pinNotFound: 'הקוד לא נמצא',
+  tryAgain: 'נסו שוב',
+  tooManyAttempts: 'לא הצלחנו למצוא את המשחק להתראות',
+  joined: 'נכנסתם למשחק',
+  waiting: 'השאלה הבאה תתחיל בקרוב אנא הישארו על הקו',
+  paused: 'הפסקה קצרה אנא הישארו על הקו',
+  question: 'שאלה',
+  forAnswer: 'לתשובה',
+  press: 'הקישו',
+  pressNow: 'הקישו את תשובתכם',
+  invalidKey: 'מקש לא תקין',
+  timeUp: 'הזמן עבר',
+  correct: 'תשובה נכונה',
+  youEarned: 'צברתם',
+  points: 'נקודות',
+  wrong: 'לא הפעם',
+  voteReceived: 'הצבעתכם התקבלה',
+  gameOver: 'המשחק הסתיים',
+  youScored: 'צברתם',
+  finishedPlace: 'וסיימתם במקום',
+  thanksForVoting: 'תודה שהשתתפתם',
+  goodbye: 'להתראות',
+  technicalProblem: 'יש תקלה טכנית אנא התקשרו שוב בעוד מספר דקות',
+} as const;

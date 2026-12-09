@@ -1,0 +1,40 @@
+{
+  "firstStep": {
+    "ApiCallId": "8b1f3c2e5d7a4f60",
+    "ApiYFCallId": "a1b2c3d4-0000-4000-8000-000000000001",
+    "ApiDID": "0791234567",
+    "ApiRealDID": "0791234567",
+    "ApiPhone": "0501234567",
+    "ApiExtension": "1",
+    "ApiTime": "1796810000",
+    "token": "fixture-token"
+  },
+  "pinEntered": {
+    "ApiCallId": "8b1f3c2e5d7a4f60",
+    "ApiDID": "0791234567",
+    "ApiPhone": "0501234567",
+    "ApiExtension": "1",
+    "token": "fixture-token",
+    "pin1": "482913"
+  },
+  "waitTimeout": {
+    "ApiCallId": "8b1f3c2e5d7a4f60",
+    "ApiPhone": "0501234567",
+    "token": "fixture-token",
+    "pin1": "482913",
+    "w2": "TIMEOUT"
+  },
+  "hiddenNumber": {
+    "ApiCallId": "77aa00",
+    "ApiPhone": "",
+    "ApiDID": "0791234567",
+    "token": "fixture-token"
+  },
+  "hangup": {
+    "ApiCallId": "8b1f3c2e5d7a4f60",
+    "ApiPhone": "0501234567",
+    "hangup": "yes",
+    "token": "fixture-token",
+    "pin1": "482913"
+  }
+}
