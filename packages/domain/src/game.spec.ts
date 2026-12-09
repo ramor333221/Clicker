@@ -7,6 +7,8 @@ import {
   openNextQuestion,
   pauseGame,
   resumeGame,
+  revealAnswer,
+  voidQuestion,
   type QuestionRef,
   type SessionState,
 } from './game';
@@ -28,6 +30,7 @@ const lobby: SessionState = {
   questionCloseAt: null,
   pausedAt: null,
   pausedFrom: null,
+  answerRevealed: false,
 };
 
 function apply(s: SessionState, t: { patch: Partial<SessionState> }): SessionState {
@@ -104,5 +107,37 @@ describe('game state machine', () => {
     expect(generatePin(() => 0)).toBe('100000');
     expect(generatePin(() => 0.999999)).toBe('999999');
     expect(generatePin()).toMatch(/^[1-9]\d{5}$/);
+  });
+
+  it('reveals the answer only after the question closed, and only once', () => {
+    const open = apply(lobby, openNextQuestion(lobby, questions, t0));
+    expect(() => revealAnswer(open, at(1))).toThrow(DomainError);
+    const closed = apply(open, closeQuestion(open, at(2)));
+    const revealed = apply(closed, revealAnswer(closed, at(3)));
+    expect(revealed.answerRevealed).toBe(true);
+    expect(() => revealAnswer(revealed, at(4))).toThrow(DomainError);
+  });
+
+  it('can reveal after the question timed out without a host close', () => {
+    const open = apply(lobby, openNextQuestion(lobby, questions, t0));
+    expect(revealAnswer(open, at(600)).patch.answerRevealed).toBe(true);
+  });
+
+  it('hides the previous answer again when the next question opens', () => {
+    let s = apply(lobby, openNextQuestion(lobby, questions, t0));
+    s = apply(s, closeQuestion(s, at(1)));
+    s = apply(s, revealAnswer(s, at(2)));
+    expect(openNextQuestion(s, questions, at(3)).patch.answerRevealed).toBe(false);
+  });
+
+  it('voiding an open question closes it at once', () => {
+    const open = apply(lobby, openNextQuestion(lobby, questions, t0));
+    const t = voidQuestion(open, at(4));
+    expect(t.patch).toMatchObject({ status: 'QUESTION_CLOSED', questionCloseAt: at(4) });
+    expect(t.event).toEqual({ type: 'QUESTION_VOIDED', questionId: 'q1' });
+  });
+
+  it('cannot void from the lobby', () => {
+    expect(() => voidQuestion(lobby, t0)).toThrow(DomainError);
   });
 });

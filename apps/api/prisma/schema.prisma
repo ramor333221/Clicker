@@ -94,6 +94,8 @@ model GameSession {
   pausedAt          DateTime?     @map("paused_at") @db.Timestamptz(3)
   /// Status to return to when a pause ends.
   pausedFrom        SessionStatus? @map("paused_from")
+  /// The host has shown the correct answer of the current question.
+  answerRevealed    Boolean       @default(false) @map("answer_revealed")
   /// Optimistic lock: host actions update WHERE version = :expected.
   version           Int           @default(0)
   createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)

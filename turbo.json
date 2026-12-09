@@ -1,6 +1,12 @@
 {
   "$schema": "https://turbo.build/schema.json",
-  "globalEnv": ["NODE_ENV", "BUILD_STANDALONE"],
+  "globalEnv": [
+    "NODE_ENV",
+    "BUILD_STANDALONE",
+    "API_URL",
+    "NEXT_PUBLIC_DIAL_NUMBER",
+    "NEXT_PUBLIC_SOCKET_URL"
+  ],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],

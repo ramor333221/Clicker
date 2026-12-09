@@ -3,8 +3,8 @@
 Live quizzes and polls from any phone, including kosher keypad-only phones. Callers dial a
 number and press 1–4; the host runs the game from a web dashboard shown on a projector.
 
-> Status: **Stage 2 of 5 – phone core**: callers can join by PIN, answer and hear their score.
-> The host dashboard comes in stage 3; until then games are driven by dev-only endpoints.
+> Status: **Stage 3 of 5 – host dashboard**: hosts log in, write quizzes and polls, run games
+> live and show them on a projector; callers join and answer by phone.
 
 ## Architecture
 
@@ -40,8 +40,16 @@ cp .env.example .env              # then fill in the secrets
 pnpm install
 docker compose up -d postgres     # database only, on localhost:5433
 pnpm --filter @klikerim/api prisma:deploy
+HOST_PASSWORD='…' pnpm --filter @klikerim/api host:create you@example.com   # a dashboard login
 pnpm dev                          # API on :3001, dashboard on :3000
 ```
+
+Open http://localhost:3000, log in, write a quiz and press **הפעלה** (start). The control screen
+has a **מסך להקרנה** (projector) button that opens the big-screen view in a new tab. Set
+`NEXT_PUBLIC_DIAL_NUMBER` to show callers the number to dial.
+
+`host:create` runs the built API (`pnpm --filter @klikerim/api build` first). Without
+`HOST_PASSWORD` it asks for the password; running it again for the same email changes it.
 
 Whole stack in containers: `docker compose up --build`, then open http://localhost:8080.
 
@@ -50,7 +58,8 @@ Whole stack in containers: `docker compose up --build`, then open http://localho
 With the API running in development mode (`pnpm dev`):
 
 ```bash
-export YEMOT_TOKEN=…   # the value from .env
+export YEMOT_TOKEN=…                                   # the value from .env
+export HOST_EMAIL=you@example.com HOST_PASSWORD=…     # a host from host:create
 pnpm --filter @klikerim/call-sim sim demo --callers 20     # whole game, 20 simulated callers
 pnpm --filter @klikerim/call-sim sim call --pin 123456     # be one caller, from the keyboard
 ```
@@ -61,3 +70,17 @@ pnpm --filter @klikerim/call-sim sim call --pin 123456     # be one caller, from
 pnpm lint && pnpm typecheck && pnpm test   # unit tests, no database
 pnpm test:integration                      # real PostgreSQL via Testcontainers (needs Docker)
 ```
+
+### End-to-end test
+
+A host runs a whole game in Chromium while three simulated callers play by phone. It needs the
+API, the database and a dashboard build that forwards `/api` to the API:
+
+```bash
+pnpm --filter @klikerim/web exec playwright install chromium     # once
+API_URL=http://localhost:3001 NEXT_PUBLIC_SOCKET_URL=http://localhost:3001   pnpm --filter @klikerim/web build
+pnpm --filter @klikerim/api start & pnpm --filter @klikerim/web start &
+HOST_EMAIL=you@example.com HOST_PASSWORD=… pnpm --filter @klikerim/web test:e2e
+```
+
+`YEMOT_TOKEN` is read from `.env`. Set `E2E_SCREENSHOTS=<folder>` to save a picture of each step.

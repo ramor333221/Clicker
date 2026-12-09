@@ -50,8 +50,19 @@ export type CreateQuiz = z.infer<typeof CreateQuizSchema>;
 /** Host action on a live game. `version` is the optimistic lock the dashboard last saw. */
 export const GameActionSchema = z
   .object({
-    action: z.enum(['OPEN_NEXT', 'CLOSE', 'PAUSE', 'RESUME', 'END']),
+    action: z.enum(['OPEN_NEXT', 'CLOSE', 'REVEAL', 'VOID', 'PAUSE', 'RESUME', 'END']),
     version: z.number().int().min(0),
   })
   .strict();
 export type GameAction = z.infer<typeof GameActionSchema>;
+
+export const LoginSchema = z
+  .object({
+    email: z.string().trim().toLowerCase().email().max(254),
+    password: z.string().min(1).max(200),
+  })
+  .strict();
+export type Login = z.infer<typeof LoginSchema>;
+
+export const StartGameSchema = z.object({ quizId: z.string().uuid() }).strict();
+export type StartGame = z.infer<typeof StartGameSchema>;

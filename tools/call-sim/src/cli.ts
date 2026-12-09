@@ -4,12 +4,13 @@ import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { playCaller } from './caller';
 import { FakePhone } from './fake-phone';
-import { DevHostClient } from './host-client';
+import { HostClient } from './host-client';
 
 const usage = `call-sim: a fake phone for Klikerim
 
   call-sim call [--pin 123456] [--phone 0501234567]   play one call from the keyboard
   call-sim demo [--callers 20]                         create a quiz and run a whole game
+                                                       (logs in with HOST_EMAIL / HOST_PASSWORD)
 
 Options:
   --url     API address (default $API_URL or http://localhost:3001)
@@ -34,7 +35,12 @@ async function main(): Promise<void> {
   if (command && !token) throw new Error('Set --token or YEMOT_TOKEN');
 
   if (command === 'call') return interactiveCall(url, token, values.pin, values.phone);
-  if (command === 'demo') return demo(url, token, Number(values.callers));
+  if (command === 'demo') {
+    const email = process.env.HOST_EMAIL;
+    const password = process.env.HOST_PASSWORD;
+    if (!email || !password) throw new Error('Set HOST_EMAIL and HOST_PASSWORD for the demo');
+    return demo(url, token, Number(values.callers), email, password);
+  }
   console.log(usage);
 }
 
@@ -66,8 +72,15 @@ async function interactiveCall(
   rl.close();
 }
 
-async function demo(url: string, token: string, callers: number): Promise<void> {
-  const host = new DevHostClient(url);
+async function demo(
+  url: string,
+  token: string,
+  callers: number,
+  email: string,
+  password: string,
+): Promise<void> {
+  const host = new HostClient(url);
+  await host.login(email, password);
   const quiz = await host.createQuiz({
     title: 'חידון הדגמה',
     mode: 'QUIZ',

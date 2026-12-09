@@ -1,5 +1,5 @@
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import type { INestApplication } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import type { PrismaClient } from '@prisma/client';
 import { execFileSync } from 'node:child_process';
@@ -16,7 +16,7 @@ const prismaCli = resolve(apiDir, 'node_modules/prisma/build/index.js');
 
 export interface Stack {
   pg: StartedPostgreSqlContainer;
-  app: INestApplication;
+  app: NestExpressApplication;
   baseUrl: string;
   prisma: PrismaClient;
   stop(): Promise<void>;
@@ -47,8 +47,11 @@ export async function startStack(): Promise<Stack> {
 
   const { AppModule } = await import('../src/app.module');
   const { PrismaService } = await import('../src/prisma/prisma.service');
+  const { configureApp } = await import('../src/configure-app');
+  const { ENV } = await import('../src/config/config.module');
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-  const app = moduleRef.createNestApplication({ logger: false });
+  const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false });
+  configureApp(app, app.get(ENV));
   await app.listen(0, '127.0.0.1');
   const { port } = app.getHttpServer().address() as AddressInfo;
 

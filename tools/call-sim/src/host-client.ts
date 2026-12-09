@@ -1,39 +1,56 @@
 import type { CreateQuizInput, GameAction } from '@klikerim/contracts';
 
-/** Drives the stage-2 dev host endpoints. */
-export class DevHostClient {
+/** Drives the host API as a logged-in host, the way the dashboard does. */
+export class HostClient {
+  private cookie = '';
+
   constructor(private readonly baseUrl: string) {}
 
+  async login(email: string, password: string): Promise<void> {
+    const res = await fetch(`${this.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
+    if (!res.ok) throw new HostError(res.status, await res.text());
+    const c = res.headers.getSetCookie().find((h) => h.startsWith('klk_session='));
+    if (!c) throw new Error('Login returned no session cookie');
+    this.cookie = c.split(';')[0]!;
+  }
+
   createQuiz(quiz: CreateQuizInput): Promise<{ id: string }> {
-    return this.post('/api/dev/quizzes', quiz);
+    return this.send('POST', '/api/quizzes', quiz);
   }
 
   startGame(quizId: string): Promise<{ id: string; pin: string; version: number }> {
-    return this.post('/api/dev/games', { quizId });
+    return this.send('POST', '/api/games', { quizId });
   }
 
   act(
     gameId: string,
     action: GameAction,
   ): Promise<{ id: string; status: string; version: number }> {
-    return this.post(`/api/dev/games/${gameId}/actions`, action);
+    return this.send('POST', `/api/games/${gameId}/actions`, action);
   }
 
-  async state(gameId: string): Promise<GameSnapshot> {
-    const res = await fetch(`${this.baseUrl}/api/dev/games/${gameId}`);
-    if (!res.ok) throw new Error(`state failed: ${res.status} ${await res.text()}`);
-    return (await res.json()) as GameSnapshot;
+  state(gameId: string): Promise<GameSnapshot> {
+    return this.send('GET', `/api/games/${gameId}`);
   }
 
-  private async post<T>(path: string, body: unknown): Promise<T> {
+  /** Any host API call, as the logged-in host. */
+  request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    return this.send<T>(method, path, body);
+  }
+
+  private async send<T>(method: string, path: string, body?: unknown): Promise<T> {
     const res = await fetch(`${this.baseUrl}${path}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
+      method,
+      headers: { cookie: this.cookie, ...(body ? { 'content-type': 'application/json' } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
     });
     const text = await res.text();
     if (!res.ok) throw new HostError(res.status, text);
-    return JSON.parse(text) as T;
+    return (text ? JSON.parse(text) : undefined) as T;
   }
 }
 
@@ -51,8 +68,12 @@ export interface GameSnapshot {
   pin: string;
   status: string;
   version: number;
-  question: { id: string; text: string; options: string[] } | null;
+  answerRevealed: boolean;
+  question: { id: string; text: string; options: string[]; correctOption: number | null } | null;
   answerCounts: Record<string, number>;
+  answered: number;
   connectedCalls: number;
-  leaderboard: { rank: number; participantId: string; name: string | null; score: number }[];
+  participants: number;
+  leaderboard: { rank: number; name: string; score: number }[];
+  recentJoins: string[];
 }

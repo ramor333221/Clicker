@@ -9,6 +9,8 @@ export interface SessionState {
   questionCloseAt: Date | null;
   pausedAt: Date | null;
   pausedFrom: SessionStatus | null;
+  /** The host has shown the correct answer of the current question. */
+  answerRevealed: boolean;
 }
 
 export interface QuestionRef {
@@ -24,6 +26,8 @@ export type GameEvent =
   | { type: 'QUESTION_CLOSED'; questionId: string; early: boolean }
   | { type: 'GAME_PAUSED' }
   | { type: 'GAME_RESUMED'; pausedMs: number }
+  | { type: 'ANSWER_REVEALED'; questionId: string }
+  | { type: 'QUESTION_VOIDED'; questionId: string }
   | { type: 'GAME_ENDED' };
 
 export interface Transition {
@@ -71,6 +75,7 @@ export function openNextQuestion(
       currentQuestionId: q.id,
       questionOpenedAt: now,
       questionCloseAt: closeAt,
+      answerRevealed: false,
     },
     event: {
       type: 'QUESTION_OPENED',
@@ -89,6 +94,40 @@ export function closeQuestion(s: SessionState, now: Date): Transition {
   return {
     patch: { status: 'QUESTION_CLOSED', questionCloseAt: early ? now : s.questionCloseAt },
     event: { type: 'QUESTION_CLOSED', questionId: s.currentQuestionId, early },
+  };
+}
+
+/** Shows the correct answer; allowed once the question has closed (by the host or by time). */
+export function revealAnswer(s: SessionState, now: Date): Transition {
+  if (!s.currentQuestionId || effectiveStatus(s, now) !== 'QUESTION_CLOSED') {
+    throw new DomainError('INVALID_TRANSITION', 'Close the question before revealing the answer');
+  }
+  if (s.answerRevealed) {
+    throw new DomainError('INVALID_TRANSITION', 'The answer is already revealed');
+  }
+  return {
+    patch: { answerRevealed: true },
+    event: { type: 'ANSWER_REVEALED', questionId: s.currentQuestionId },
+  };
+}
+
+/**
+ * Cancels the current question after a disruption: it closes at once, and its answers stop
+ * counting. The caller of this function marks the answers void and recomputes the scores.
+ */
+export function voidQuestion(s: SessionState, now: Date): Transition {
+  const status = effectiveStatus(s, now);
+  if (!s.currentQuestionId || (status !== 'QUESTION_OPEN' && status !== 'QUESTION_CLOSED')) {
+    throw new DomainError('NO_OPEN_QUESTION', 'There is no current question to void');
+  }
+  const stillOpen = status === 'QUESTION_OPEN';
+  return {
+    patch: {
+      status: 'QUESTION_CLOSED',
+      questionCloseAt: stillOpen ? now : s.questionCloseAt,
+      answerRevealed: false,
+    },
+    event: { type: 'QUESTION_VOIDED', questionId: s.currentQuestionId },
   };
 }
 

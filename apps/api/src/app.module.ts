@@ -1,12 +1,14 @@
 import { Module } from '@nestjs/common';
+import { AuthModule } from './auth/auth.module';
 import { ConfigModule } from './config/config.module';
-import { DevModule } from './dev/dev.module';
 import { GameModule } from './game/game.module';
 import { HealthModule } from './health/health.module';
 import { IvrModule } from './ivr/ivr.module';
 import { LoggingModule } from './logging/logging.module';
 import { ParticipantsModule } from './participants/participants.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { QuizModule } from './quiz/quiz.module';
+import { RealtimeModule } from './realtime/realtime.module';
 
 @Module({
   imports: [
@@ -14,10 +16,12 @@ import { PrismaModule } from './prisma/prisma.module';
     LoggingModule,
     PrismaModule,
     ParticipantsModule,
+    AuthModule,
     HealthModule,
+    QuizModule,
     GameModule,
     IvrModule,
-    DevModule.register(process.env.NODE_ENV),
+    RealtimeModule,
   ],
 })
 export class AppModule {}

@@ -25,3 +25,59 @@ jobs:
       - run: pnpm turbo run lint typecheck test build
       # Integration tests start a real PostgreSQL with Testcontainers (Docker is on the runner).
       - run: pnpm turbo run test:integration
+
+  # A host runs a whole game in a real browser while simulated callers play by phone.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: klikerim
+          POSTGRES_PASSWORD: klikerim
+          POSTGRES_DB: klikerim
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U klikerim" --health-interval 2s --health-timeout 5s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://klikerim:klikerim@localhost:5432/klikerim?schema=public
+      WEB_ORIGIN: http://localhost:3000
+      API_URL: http://localhost:3001
+      NEXT_PUBLIC_SOCKET_URL: http://localhost:3001
+      HOST_EMAIL: e2e@example.com
+      HOST_PASSWORD: e2e-password-123
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Throwaway secrets for this run
+        run: |
+          rand() { node -e "console.log(require('crypto').randomBytes($1).toString('base64'))"; }
+          {
+            echo "YEMOT_TOKEN=$(rand 24)"
+            echo "JWT_SECRET=$(rand 48)"
+            echo "PHONE_HASH_KEY=$(rand 32)"
+            echo "PHONE_ENC_KEY=$(rand 32)"
+          } >> "$GITHUB_ENV"
+      - run: pnpm turbo run build
+      - run: pnpm --filter @klikerim/api prisma:deploy
+      - run: node apps/api/dist/cli/create-host.js "$HOST_EMAIL"
+      - name: Start API and dashboard
+        run: |
+          (cd apps/api && nohup node dist/main.js > ../../api.log 2>&1 &)
+          (cd apps/web && nohup pnpm start > ../../web.log 2>&1 &)
+          npx --yes wait-on -t 60000 http://localhost:3001/ready http://localhost:3000/login
+      - run: pnpm --filter @klikerim/web exec playwright install --with-deps chromium
+      - run: pnpm --filter @klikerim/web test:e2e
+      - if: failure()
+        run: tail -n 100 api.log web.log
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report

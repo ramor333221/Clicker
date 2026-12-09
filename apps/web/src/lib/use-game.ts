@@ -1,0 +1,105 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { io, type Socket } from 'socket.io-client';
+import { api } from './api';
+import { SOCKET_URL } from './config';
+import type { GameSnapshot, HostAction } from './types';
+
+export interface LiveGame {
+  game: GameSnapshot | null;
+  error: string | null;
+  connected: boolean;
+  /** Milliseconds left until the question closes for everyone, on the server's clock. */
+  msLeft: number | null;
+  act: (action: HostAction) => Promise<void>;
+  busy: boolean;
+}
+
+/**
+ * Follows one game live: loads it over REST, then applies the snapshots the server pushes.
+ * After any reconnect it reloads the full state, so it never shows stale numbers.
+ */
+export function useGame(gameId: string): LiveGame {
+  const [game, setGame] = useState<GameSnapshot | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [connected, setConnected] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const skew = useRef(0);
+
+  const accept = useCallback((g: GameSnapshot) => {
+    skew.current = new Date(g.serverNow).getTime() - Date.now();
+    setGame((prev) => (prev && prev.version > g.version ? prev : g));
+  }, []);
+
+  const reload = useCallback(async () => {
+    try {
+      accept(await api<GameSnapshot>(`/api/games/${gameId}`));
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, [gameId, accept]);
+
+  useEffect(() => {
+    void reload();
+    const socket: Socket = io(SOCKET_URL || undefined, {
+      path: '/ws/socket.io',
+      withCredentials: true,
+      transports: ['websocket'],
+    });
+    socket.on('connect', () => {
+      setConnected(true);
+      socket.emit('watch', { gameId });
+      void reload();
+    });
+    socket.on('disconnect', () => setConnected(false));
+    socket.on('game', (g: GameSnapshot) => {
+      if (g.id === gameId) accept(g);
+    });
+    return () => {
+      socket.disconnect();
+    };
+  }, [gameId, reload, accept]);
+
+  // A quarter-second clock for the countdown.
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(t);
+  }, []);
+
+  const closeAt = game?.questionCloseAt ? new Date(game.questionCloseAt).getTime() : null;
+  const msLeft =
+    game?.status === 'QUESTION_OPEN' && closeAt
+      ? Math.max(0, closeAt - (now + skew.current))
+      : null;
+
+  // A question closes by time without any event: reload once it has.
+  const timeUp = msLeft === 0;
+  useEffect(() => {
+    if (timeUp) void reload();
+  }, [timeUp, reload]);
+
+  const act = useCallback(
+    async (action: HostAction) => {
+      if (!game) return;
+      setBusy(true);
+      try {
+        await api(`/api/games/${gameId}/actions`, {
+          method: 'POST',
+          body: { action, version: game.version },
+        });
+        await reload();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+        await reload();
+      } finally {
+        setBusy(false);
+      }
+    },
+    [game, gameId, reload],
+  );
+
+  return { game, error, connected, msLeft, act, busy };
+}

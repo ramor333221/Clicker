@@ -66,6 +66,9 @@ export class CallFlowService {
 
         const decision = decideNext(ctx);
         await this.applyEffects(db, decision.effects, participantId, req.callId);
+        // Tell the dashboards: delivered when this transaction commits.
+        const touched = decision.effects[0]?.sessionId;
+        if (touched) await db.$executeRaw`SELECT pg_notify('klikerim_game', ${touched})`;
 
         const seq = call.seq + 1;
         const a = decision.prompt.action;

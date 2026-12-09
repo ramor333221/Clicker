@@ -1,10 +1,11 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import type { CreateQuiz, GameAction } from '@klikerim/contracts';
+import type { GameAction } from '@klikerim/contracts';
 import {
   closeQuestion,
   DomainError,
@@ -14,51 +15,43 @@ import {
   openNextQuestion,
   pauseGame,
   resumeGame,
+  revealAnswer,
+  voidQuestion,
   type QuestionRef,
   type Transition,
 } from '@klikerim/domain';
 import { Prisma, type GameSession } from '@prisma/client';
 import { randomInt } from 'node:crypto';
+import { PhoneCrypto } from '../participants/phone-crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { toQuestionView } from './game-view';
 
-/** Host-side game control. Used by the dev endpoints now and by the dashboard in stage 3. */
+type Db = Prisma.TransactionClient;
+
+/** Host-side game control. Every method checks that the game belongs to the host. */
 @Injectable()
 export class GameService {
-  constructor(private readonly prisma: PrismaService) {}
-
-  async createQuiz(hostId: string, input: CreateQuiz): Promise<{ id: string }> {
-    const quiz = await this.prisma.quiz.create({
-      data: {
-        hostId,
-        title: input.title,
-        mode: input.mode,
-        questions: {
-          create: input.questions.map((q, i) => ({
-            position: i + 1,
-            text: q.text,
-            options: q.options,
-            correctOption: q.correctOption,
-            timeLimitSec: q.timeLimitSec,
-          })),
-        },
-      },
-      select: { id: true },
-    });
-    return quiz;
-  }
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly phones: PhoneCrypto,
+  ) {}
 
   /** Starts a game in the lobby with a fresh PIN; retries if the PIN is taken by an active game. */
-  async startGame(quizId: string): Promise<GameSession> {
-    const quiz = await this.prisma.quiz.findUnique({ where: { id: quizId }, select: { id: true } });
+  async startGame(hostId: string, quizId: string): Promise<GameSession> {
+    const quiz = await this.prisma.quiz.findFirst({
+      where: { id: quizId, hostId },
+      include: { _count: { select: { questions: true } } },
+    });
     if (!quiz) throw new NotFoundException('Quiz not found');
+    if (quiz._count.questions === 0) throw new BadRequestException('The quiz has no questions');
+
     for (let attempt = 0; attempt < 8; attempt++) {
       const pin = generatePin(() => randomInt(0, 1_000_000) / 1_000_000);
       try {
         return await this.prisma.$transaction(async (db) => {
           const s = await db.gameSession.create({ data: { quizId, pin } });
           await db.domainEvent.create({
-            data: { sessionId: s.id, type: 'GAME_STARTED', payload: { quizId } },
+            data: { sessionId: s.id, type: 'GAME_STARTED', payload: { quizId, hostId } },
           });
           return s;
         });
@@ -75,22 +68,24 @@ export class GameService {
    * saw, so two dashboard tabs cannot advance the same game twice.
    */
   async act(
+    hostId: string,
     sessionId: string,
     { action, version }: GameAction,
     now: Date = new Date(),
   ): Promise<GameSession> {
     return this.prisma.$transaction(async (db) => {
-      const s = await db.gameSession.findUnique({ where: { id: sessionId } });
-      if (!s) throw new NotFoundException('Game not found');
-      if (s.version !== version)
+      const s = await this.owned(db, hostId, sessionId);
+      if (s.version !== version) {
         throw new ConflictException({ message: 'Game changed', version: s.version });
+      }
 
       let t: Transition;
       try {
         t = await this.transition(db, s, action, now);
       } catch (e) {
-        if (e instanceof DomainError)
+        if (e instanceof DomainError) {
           throw new UnprocessableEntityException({ code: e.code, message: e.message });
+        }
         throw e;
       }
 
@@ -99,6 +94,15 @@ export class GameService {
         data: { ...t.patch, version: { increment: 1 } },
       });
       if (updated.count !== 1) throw new ConflictException({ message: 'Game changed' });
+
+      // Void: the question's answers stop counting and every score is recomputed from the answers.
+      if (t.event.type === 'QUESTION_VOIDED') {
+        await db.answer.updateMany({
+          where: { sessionId, questionId: t.event.questionId },
+          data: { voided: true },
+        });
+        await recomputeScores(db, sessionId);
+      }
 
       // Resume: every caller's personal deadline moves forward by the length of the pause.
       if (t.shiftMs && s.currentQuestionId) {
@@ -113,15 +117,16 @@ export class GameService {
         data: {
           sessionId,
           type: t.event.type,
-          payload: t.event as unknown as Prisma.InputJsonValue,
+          payload: { ...t.event, hostId } as unknown as Prisma.InputJsonValue,
         },
       });
+      await db.$executeRaw`SELECT pg_notify('klikerim_game', ${sessionId})`;
       return db.gameSession.findUniqueOrThrow({ where: { id: sessionId } });
     });
   }
 
   private async transition(
-    db: Prisma.TransactionClient,
+    db: Db,
     s: GameSession,
     action: GameAction['action'],
     now: Date,
@@ -135,6 +140,10 @@ export class GameService {
       case 'CLOSE':
         // Also valid after the close time has passed: it then just records the close.
         return closeQuestion(s, now);
+      case 'REVEAL':
+        return revealAnswer(s, now);
+      case 'VOID':
+        return voidQuestion(s, now);
       case 'PAUSE':
         return pauseGame(s, now);
       case 'RESUME':
@@ -144,49 +153,182 @@ export class GameService {
     }
   }
 
-  /** Live state for the host: current question, answer counts per key and the top 10. */
-  async snapshot(sessionId: string, now: Date = new Date()) {
-    const s = await this.prisma.gameSession.findUnique({
-      where: { id: sessionId },
-      include: { quiz: { select: { title: true, mode: true } } },
+  /** The host's games, newest first: running games for live control, ended ones for history. */
+  async list(hostId: string) {
+    const games = await this.prisma.gameSession.findMany({
+      where: { quiz: { hostId } },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+      include: {
+        quiz: { select: { title: true, mode: true } },
+        _count: { select: { participants: true } },
+      },
     });
-    if (!s) throw new NotFoundException('Game not found');
-    const [question, counts, connected, top] = await Promise.all([
-      s.currentQuestionId
-        ? this.prisma.question.findUnique({ where: { id: s.currentQuestionId } })
-        : null,
-      s.currentQuestionId
+    return games.map((g) => ({
+      id: g.id,
+      title: g.quiz.title,
+      mode: g.quiz.mode,
+      pin: g.status === 'ENDED' ? null : g.pin,
+      status: g.status,
+      participants: g._count.participants,
+      createdAt: g.createdAt,
+      endedAt: g.endedAt,
+    }));
+  }
+
+  /** Live state for the dashboard and the projector. */
+  async snapshot(hostId: string, sessionId: string, now: Date = new Date()) {
+    await this.owned(this.prisma, hostId, sessionId);
+    return this.snapshotById(sessionId, now);
+  }
+
+  /** The snapshot without an ownership check: callers must have checked it already. */
+  async snapshotById(sessionId: string, now: Date = new Date()) {
+    const s = await this.prisma.gameSession.findUniqueOrThrow({ where: { id: sessionId } });
+    const quiz = await this.prisma.quiz.findUniqueOrThrow({
+      where: { id: s.quizId },
+      select: { title: true, mode: true, _count: { select: { questions: true } } },
+    });
+    const q = s.currentQuestionId
+      ? await this.prisma.question.findUnique({ where: { id: s.currentQuestionId } })
+      : null;
+
+    const [counts, connected, joined, top, recent] = await Promise.all([
+      q
         ? this.prisma.answer.groupBy({
             by: ['option'],
-            where: { sessionId, questionId: s.currentQuestionId, voided: false },
+            where: { sessionId, questionId: q.id, voided: false },
             _count: { _all: true },
           })
-        : [],
+        : Promise.resolve([]),
       this.prisma.callState.count({ where: { sessionId, endedAt: null } }),
+      this.prisma.sessionParticipant.count({ where: { sessionId } }),
       this.prisma.sessionParticipant.findMany({
         where: { sessionId },
         orderBy: [{ score: 'desc' }, { totalAnswerMs: 'asc' }],
         take: 10,
-        include: { participant: { select: { displayName: true, isGuest: true } } },
+        include: { participant: true },
+      }),
+      this.prisma.sessionParticipant.findMany({
+        where: { sessionId },
+        orderBy: { joinedAt: 'desc' },
+        take: 8,
+        include: { participant: true },
       }),
     ]);
+
+    const answerCounts: Record<string, number> = {};
+    let answered = 0;
+    for (const c of counts) {
+      answerCounts[String(c.option)] = c._count._all;
+      answered += c._count._all;
+    }
+
     return {
       id: s.id,
       pin: s.pin,
-      title: s.quiz.title,
-      mode: s.quiz.mode,
+      title: quiz.title,
+      mode: quiz.mode,
       status: effectiveStatus(s, now),
       version: s.version,
+      answerRevealed: s.answerRevealed,
+      questionCount: quiz._count.questions,
+      question: q ? toQuestionView(q) : null,
+      questionOpenedAt: s.questionOpenedAt,
       questionCloseAt: s.questionCloseAt,
-      question: question ? toQuestionView(question) : null,
-      answerCounts: Object.fromEntries(counts.map((c) => [c.option, c._count._all])),
+      /** Lets the browser correct its clock for the countdown. */
+      serverNow: now,
+      answerCounts,
+      answered,
       connectedCalls: connected,
+      participants: joined,
       leaderboard: top.map((p, i) => ({
         rank: i + 1,
-        participantId: p.participantId,
-        name: p.participant.displayName ?? (p.participant.isGuest ? 'אורח' : null),
+        name: this.displayName(p.participant),
         score: p.score,
       })),
+      recentJoins: recent.map((p) => this.displayName(p.participant)),
     };
   }
+
+  /** Per-question results of a game, for history. */
+  async results(hostId: string, sessionId: string) {
+    const s = await this.owned(this.prisma, hostId, sessionId);
+    const [questions, stats] = await Promise.all([
+      this.prisma.question.findMany({ where: { quizId: s.quizId }, orderBy: { position: 'asc' } }),
+      this.prisma.answer.groupBy({
+        by: ['questionId', 'option', 'voided'],
+        where: { sessionId },
+        _count: { _all: true },
+        _avg: { answerMs: true },
+      }),
+    ]);
+    return questions.map((q) => {
+      const mine = stats.filter((x) => x.questionId === q.id);
+      const counts: Record<string, number> = {};
+      for (const x of mine.filter((m) => !m.voided)) counts[String(x.option)] = x._count._all;
+      const total = Object.values(counts).reduce((a, b) => a + b, 0);
+      const ms = mine.filter((m) => !m.voided);
+      const avgMs = total
+        ? Math.round(ms.reduce((a, m) => a + (m._avg.answerMs ?? 0) * m._count._all, 0) / total)
+        : null;
+      return {
+        ...toQuestionView(q),
+        counts,
+        total,
+        avgAnswerMs: avgMs,
+        voided: mine.some((m) => m.voided),
+      };
+    });
+  }
+
+  /** Name the host typed, else the caller's number (projector and host only), else "guest". */
+  private displayName(p: {
+    displayName: string | null;
+    phoneEnc: string | null;
+    isGuest: boolean;
+  }) {
+    if (p.displayName) return p.displayName;
+    if (p.phoneEnc) {
+      try {
+        return formatPhone(this.phones.decrypt(p.phoneEnc));
+      } catch {
+        return 'מתקשר';
+      }
+    }
+    return 'אורח';
+  }
+
+  private async owned(db: Db | PrismaService, hostId: string, sessionId: string) {
+    const s = await db.gameSession.findFirst({ where: { id: sessionId, quiz: { hostId } } });
+    if (!s) throw new NotFoundException('Game not found');
+    return s;
+  }
+}
+
+/** 0527781234 -> 052-778-1234; 021234567 -> 02-123-4567. */
+export function formatPhone(n: string): string {
+  if (/^05\d{8}$/.test(n)) return `${n.slice(0, 3)}-${n.slice(3, 6)}-${n.slice(6)}`;
+  if (/^0\d{8}$/.test(n)) return `${n.slice(0, 2)}-${n.slice(2, 5)}-${n.slice(5)}`;
+  return n;
+}
+
+/**
+ * Rebuilds every score of a game from its answers (voided answers count 0). Used after a void,
+ * and by the integrity check: the answers table is the record, the totals are derived from it.
+ */
+export async function recomputeScores(db: Db, sessionId: string): Promise<void> {
+  await db.$executeRaw`
+    UPDATE session_participants sp
+    SET score = COALESCE(t.score, 0), total_answer_ms = COALESCE(t.ms, 0)
+    FROM (
+      SELECT p.participant_id,
+             SUM(a.points) FILTER (WHERE NOT a.voided) AS score,
+             SUM(a.answer_ms) FILTER (WHERE NOT a.voided) AS ms
+      FROM session_participants p
+      LEFT JOIN answers a ON a.session_id = p.session_id AND a.participant_id = p.participant_id
+      WHERE p.session_id = ${sessionId}::uuid
+      GROUP BY p.participant_id
+    ) t
+    WHERE sp.session_id = ${sessionId}::uuid AND sp.participant_id = t.participant_id`;
 }

@@ -1,14 +1,19 @@
-import { DevHostClient, FakePhone, HostError, playCaller } from '@klikerim/call-sim';
+import { FakePhone, HostClient, HostError, playCaller } from '@klikerim/call-sim';
 import { prompts as he, scoreAnswer } from '@klikerim/domain';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { hashPassword } from '../src/auth/password';
 import { playback, startStack, TOKEN, type Stack } from './stack';
 
 let s: Stack;
-let host: DevHostClient;
+let host: HostClient;
 
 beforeAll(async () => {
   s = await startStack();
-  host = new DevHostClient(s.baseUrl);
+  await s.prisma.host.create({
+    data: { email: 'ivr@example.com', passwordHash: await hashPassword('ivr-test-password') },
+  });
+  host = new HostClient(s.baseUrl);
+  await host.login('ivr@example.com', 'ivr-test-password');
 });
 afterAll(() => s?.stop());
 
@@ -38,7 +43,7 @@ async function newGame(mode: 'QUIZ' | 'POLL' = 'QUIZ') {
   let version = game.version;
   return {
     ...game,
-    async act(action: 'OPEN_NEXT' | 'CLOSE' | 'PAUSE' | 'RESUME' | 'END') {
+    async act(action: 'OPEN_NEXT' | 'CLOSE' | 'REVEAL' | 'VOID' | 'PAUSE' | 'RESUME' | 'END') {
       version = (await host.act(game.id, { action, version })).version;
     },
   };
