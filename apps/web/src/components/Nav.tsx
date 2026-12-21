@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { api } from '@/lib/api';
+import { isEditor } from '@/lib/is-editor';
 import { renameMe, useAdminSummary, useMe } from '@/lib/me';
 import { askText, tell } from './Dialog';
 import { ClockIcon, HelpIcon, ListIcon, ShieldIcon, UsersIcon } from './Icons';
@@ -16,15 +17,10 @@ const links = [
   { href: '/help', label: 'עזרה', Icon: HelpIcon },
 ];
 
+/** The bar at the top. The quiz editor needs the whole screen: there the menu is a side panel. */
 export function Nav() {
   const path = usePathname();
-  const me = useMe();
-  const isAdmin = me?.isAdmin === true;
-  const waiting = useAdminSummary(isAdmin)?.total ?? 0;
-  async function logout() {
-    await api('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
-    window.location.assign('/login');
-  }
+  if (isEditor(path)) return null;
   return (
     <header
       className={`mx-auto flex w-full flex-wrap items-center justify-between gap-4 px-4 pt-6 sm:px-6 ${path.startsWith('/games/') ? 'max-w-none' : 'max-w-6xl'}`}
@@ -36,46 +32,63 @@ export function Nav() {
         aria-label="תפריט ראשי"
         className="flex flex-wrap items-center gap-1 rounded-[30px] bg-white p-1.5 whitespace-nowrap shadow-[0_6px_24px_rgba(75,50,184,0.10)]"
       >
-        {links.map((l) => {
-          const on = path.startsWith(l.href);
-          return (
-            <Link
-              key={l.href}
-              href={l.href}
-              aria-current={on ? 'page' : undefined}
-              className={`flex min-h-11 items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium whitespace-nowrap transition ${on ? 'bg-midnight text-white' : 'text-ink-soft hover:bg-mist-2'}`}
-            >
-              <l.Icon />
-              {l.label}
-            </Link>
-          );
-        })}
-        {isAdmin && (
-          <Link
-            href="/admin"
-            aria-current={path.startsWith('/admin') ? 'page' : undefined}
-            className={`relative flex min-h-11 items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium transition ${path.startsWith('/admin') ? 'bg-midnight text-white' : 'text-ink-soft hover:bg-mist-2'}`}
-          >
-            <ShieldIcon />
-            ניהול
-            {waiting > 0 && (
-              <span className="absolute -top-1 -left-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1 text-xs font-bold text-white">
-                {waiting}
-                <span className="sr-only"> ממתינים לאישור</span>
-              </span>
-            )}
-          </Link>
-        )}
-        {isAdmin && <SafeModeSwitch />}
-        {me && <UserChip name={me.name} email={me.email} isAdmin={isAdmin} />}
-        <button
-          onClick={logout}
-          className="min-h-11 rounded-full px-4 py-2 text-sm text-ink-soft hover:bg-mist-2"
-        >
-          יציאה
-        </button>
+        <NavItems />
       </nav>
     </header>
+  );
+}
+
+/** The links to the other pages, safe mode, the user's name and logout. */
+export function NavItems() {
+  const path = usePathname();
+  const me = useMe();
+  const isAdmin = me?.isAdmin === true;
+  const waiting = useAdminSummary(isAdmin)?.total ?? 0;
+  async function logout() {
+    await api('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
+    window.location.assign('/login');
+  }
+  return (
+    <>
+      {links.map((l) => {
+        const on = path.startsWith(l.href);
+        return (
+          <Link
+            key={l.href}
+            href={l.href}
+            aria-current={on ? 'page' : undefined}
+            className={`flex min-h-11 items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium whitespace-nowrap transition ${on ? 'bg-midnight text-white' : 'text-ink-soft hover:bg-mist-2'}`}
+          >
+            <l.Icon />
+            {l.label}
+          </Link>
+        );
+      })}
+      {isAdmin && (
+        <Link
+          href="/admin"
+          aria-current={path.startsWith('/admin') ? 'page' : undefined}
+          className={`relative flex min-h-11 items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium transition ${path.startsWith('/admin') ? 'bg-midnight text-white' : 'text-ink-soft hover:bg-mist-2'}`}
+        >
+          <ShieldIcon />
+          ניהול
+          {waiting > 0 && (
+            <span className="absolute -top-1 -left-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1 text-xs font-bold text-white">
+              {waiting}
+              <span className="sr-only"> ממתינים לאישור</span>
+            </span>
+          )}
+        </Link>
+      )}
+      {isAdmin && <SafeModeSwitch />}
+      {me && <UserChip name={me.name} email={me.email} isAdmin={isAdmin} />}
+      <button
+        onClick={logout}
+        className="min-h-11 rounded-full px-4 py-2 text-sm text-ink-soft hover:bg-mist-2"
+      >
+        יציאה
+      </button>
+    </>
   );
 }
 

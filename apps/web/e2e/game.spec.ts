@@ -54,15 +54,15 @@ test('a host runs a quiz in the browser while callers play by phone', async ({ p
   // The right answer and the wrong ones each have a place; the keys are mixed on saving.
   await page.getByLabel('התשובה הנכונה', { exact: true }).fill('ארבע');
   await page.getByLabel('תשובה שגויה 1', { exact: true }).fill('שלוש');
-  await page.getByRole('button', { name: '+ שאלה' }).click();
+  await page.getByRole('button', { name: '+ הוספת שאלה' }).click();
   await page.getByLabel('נוסח השאלה', { exact: true }).fill('כמה ימים בשבוע?');
   await page.getByLabel('התשובה הנכונה', { exact: true }).fill('שבעה');
   await page.getByLabel('תשובה שגויה 1', { exact: true }).fill('שמונה');
-  await page.getByRole('button', { name: '+ תשובה שגויה' }).click();
+  await page.getByRole('button', { name: '+ הוספת תשובה שגויה' }).click();
   await page.getByLabel('תשובה שגויה 2', { exact: true }).fill('חמישה');
   await expect(page.getByText('הקישו את תשובתכם.')).toBeVisible(); // the caller preview
   await shot(page, '02-editor');
-  await page.getByRole('button', { name: 'שמירה' }).click();
+  await page.getByRole('button', { name: 'שמירת החידון' }).click();
   await expect(page).toHaveURL(/\/quizzes\/[0-9a-f-]{36}$/);
   // Where the mix put the right answers.
   const quiz = (await (
@@ -73,7 +73,8 @@ test('a host runs a quiz in the browser while callers play by phone', async ({ p
   const wrongKey = (n: number) => (right[n] === '1' ? '2' : '1');
 
   // Start it from the list.
-  await page.getByRole('link', { name: '→ החידונים שלי' }).click();
+  await page.getByRole('button', { name: 'תפריט' }).click();
+  await page.getByRole('link', { name: 'החידונים שלי' }).click();
   const card = page
     .locator('div', { has: page.getByRole('link', { name: title }) })
     .filter({ has: page.getByRole('button', { name: '▶ הפעלה' }) })

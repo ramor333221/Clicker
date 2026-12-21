@@ -757,13 +757,13 @@ main:focus-visible {
 /* The accessibility button sits in a margin at the left edge that the page keeps free, so it never
    covers anything. In pixels: enlarging the text must not make it outgrow its margin. */
 body:has(> div:not(.a11y-on-projector) > .a11y-fab) {
-  padding-left: 36px;
+  padding-left: 46px;
   overflow-wrap: break-word;
 }
 .a11y-fab {
   position: fixed;
-  left: 4px;
-  bottom: 16px;
+  left: 10px;
+  bottom: 10px;
   z-index: 45;
   display: flex;
   width: 44px;
@@ -783,10 +783,10 @@ body:has(> div:not(.a11y-on-projector) > .a11y-fab) {
 }
 .a11y-panel {
   position: fixed;
-  left: 56px;
-  bottom: 16px;
+  left: 64px;
+  bottom: 10px;
   z-index: 46;
-  width: min(20rem, calc(100vw - 68px));
+  width: min(20rem, calc(100vw - 76px));
   max-height: calc(100dvh - 32px);
   overflow-y: auto;
 }

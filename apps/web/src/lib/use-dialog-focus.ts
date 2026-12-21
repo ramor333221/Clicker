@@ -7,9 +7,10 @@ const FOCUSABLE =
 
 /**
  * Keeps Tab inside an open dialog, and gives the focus back to where it was when it closes. Call it
- * before the effect that focuses a field in the dialog, so it can note what had the focus.
+ * before the effect that focuses a field in the dialog, so it can note what had the focus. With
+ * `giveBack` off, the caller returns the focus itself.
  */
-export function useDialogFocus(box: RefObject<HTMLElement | null>) {
+export function useDialogFocus(box: RefObject<HTMLElement | null>, giveBack = true) {
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
     const onKey = (e: KeyboardEvent) => {
@@ -28,7 +29,7 @@ export function useDialogFocus(box: RefObject<HTMLElement | null>) {
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
-      if (opener?.isConnected) opener.focus();
+      if (giveBack && opener?.isConnected) opener.focus();
     };
-  }, [box]);
+  }, [box, giveBack]);
 }

@@ -29,7 +29,7 @@ export function ScreenPreview({ gameId }: { gameId: string }) {
       <div
         className={`overflow-hidden bg-midnight ring-1 ring-white/10 ${
           large
-            ? 'dialog-pop fixed bottom-4 left-[60px] z-40 w-[min(1000px,calc(100vw-76px))] rounded-2xl shadow-[0_18px_50px_rgba(22,15,51,0.5)]'
+            ? 'dialog-pop fixed bottom-4 left-[64px] z-40 w-[min(1000px,calc(100vw-80px))] rounded-2xl shadow-[0_18px_50px_rgba(22,15,51,0.5)]'
             : 'rounded-[28px] shadow-[0_8px_24px_rgba(22,15,51,0.18)]'
         }`}
       >
