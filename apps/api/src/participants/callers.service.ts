@@ -20,7 +20,7 @@ export interface CallerRow {
   /** Formatted number, for the host's eyes only. */
   phone: string | null;
   hasRecording: boolean;
-  /** The number is on the blocklist: its calls are refused. */
+  /** The number is on the blocklist: its calls are refused. Hosts see it only for their players. */
   blocked: boolean;
   registeredAt: Date | null;
   games: number;
@@ -50,10 +50,22 @@ export class CallersService {
           select: { joinedAt: true, session: { select: { quiz: { select: { hostId: true } } } } },
           orderBy: { joinedAt: 'desc' },
         },
-        lists: { select: { hostId: true, displayName: true } },
+        lists: { select: { hostId: true, displayName: true }, orderBy: { createdAt: 'desc' } },
       },
       take: 5000,
     });
+    // A number typed into a list must not reveal what the system knows about it from others.
+    const called = actor.isAdmin
+      ? null
+      : new Set(
+          (
+            await this.prisma.participant.findMany({
+              where: { forgottenAt: null, ...calledInto(actor) },
+              select: { id: true },
+            })
+          ).map((p) => p.id),
+        );
+    const known = (id: string) => called === null || called.has(id);
     const hostNames = actor.isAdmin
       ? new Map(
           (await this.prisma.host.findMany({ select: { id: true, name: true, email: true } })).map(
@@ -73,10 +85,10 @@ export class CallersService {
     return rows
       .map((p) => ({
         id: p.id,
-        displayName: nameFor(p, actor.hostId),
+        displayName: nameFor(p, actor.hostId, actor.isAdmin),
         phone: this.phone(p.phoneEnc),
-        hasRecording: p.nameAudioPath !== null,
-        blocked: p.phoneHash !== null && blocked.has(p.phoneHash),
+        hasRecording: p.nameAudioPath !== null && known(p.id),
+        blocked: p.phoneHash !== null && blocked.has(p.phoneHash) && known(p.id),
         registeredAt: p.registeredAt,
         games: p.sessions.length,
         lastPlayedAt: p.sessions[0]?.joinedAt ?? null,
@@ -168,8 +180,8 @@ export class CallersService {
 
   /**
    * Puts a number on the host's own list under the host's name for it. Any host may list any
-   * number, also one already on another host's list: each list keeps its own name. The last name
-   * given also becomes the caller's default name, for hosts who have not named them.
+   * number, also one already on another host's list: each list keeps its own name. Only the
+   * admin's name is also the caller's default name, for hosts who have not named them.
    */
   private async putOnList(actor: Actor, phone: string, name: string | null) {
     const phoneHash = this.phones.hash(phone);
@@ -177,13 +189,16 @@ export class CallersService {
     const participant = existing
       ? await this.prisma.participant.update({
           where: { id: existing.id },
-          data: { displayName: name, addedById: existing.addedById ?? actor.hostId },
+          data: {
+            addedById: existing.addedById ?? actor.hostId,
+            ...(actor.isAdmin && { displayName: name }),
+          },
         })
       : await this.prisma.participant.create({
           data: {
             phoneHash,
             phoneEnc: this.phones.encrypt(phone),
-            displayName: name,
+            displayName: actor.isAdmin ? name : null,
             addedById: actor.hostId,
           },
         });
@@ -202,11 +217,11 @@ export class CallersService {
   async rename(actor: Actor, id: string, displayName: string | null): Promise<CallerRow> {
     await this.mine(actor, id);
     await this.prisma.$transaction([
-      this.prisma.participant.update({ where: { id }, data: { displayName } }),
       // The admin's rename is the caller's name everywhere: on every user's list too, so it shows
       // in every game. A user's rename changes only their own list.
       ...(actor.isAdmin
         ? [
+            this.prisma.participant.update({ where: { id }, data: { displayName } }),
             this.prisma.hostCaller.updateMany({
               where: { participantId: id },
               data: { displayName },
@@ -244,9 +259,20 @@ export class CallersService {
   async forget(actor: Actor, id: string): Promise<void> {
     const p = await this.mine(actor, id);
     if (!(await this.played(actor, id)) && (await this.knownToOthers(actor, id))) {
-      await this.prisma.hostCaller.deleteMany({
-        where: { participantId: id, hostId: actor.hostId },
-      });
+      const mine = { session: { quiz: { hostId: actor.hostId } } };
+      await this.prisma.$transaction([
+        this.prisma.hostCaller.deleteMany({
+          where: { participantId: id, hostId: actor.hostId },
+        }),
+        // Also out of the games this host put them in by hand; they never called those.
+        this.prisma.sessionParticipant.deleteMany({
+          where: {
+            participantId: id,
+            ...mine,
+            participant: { callStates: { none: mine }, answers: { none: mine } },
+          },
+        }),
+      ]);
       return;
     }
     await this.prisma.$transaction([
@@ -303,7 +329,9 @@ export class CallersService {
   /** The caller's recorded name, as WAV audio. */
   async nameAudio(actor: Actor, id: string): Promise<Buffer> {
     const p = await this.mine(actor, id);
-    if (!p.nameAudioPath) throw new NotFoundException('This caller has no recorded name');
+    if (!p.nameAudioPath || !(await this.played(actor, id))) {
+      throw new NotFoundException('This caller has no recorded name');
+    }
     try {
       return await this.files.download(p.nameAudioPath);
     } catch (e) {
@@ -319,15 +347,10 @@ export class CallersService {
     }
   }
 
-  /** Whether the caller is in a game of this host that the admin approved. */
+  /** Whether the caller called into a game of this host that the admin approved. */
   private async played(actor: Actor, id: string): Promise<boolean> {
     if (actor.isAdmin) return true;
-    const n = await this.prisma.sessionParticipant.count({
-      where: {
-        participantId: id,
-        session: { approval: 'APPROVED', quiz: { hostId: actor.hostId } },
-      },
-    });
+    const n = await this.prisma.participant.count({ where: { id, ...calledInto(actor) } });
     return n > 0;
   }
 
@@ -339,7 +362,7 @@ export class CallersService {
           { registeredAt: { not: null } },
           { callStates: { some: {} } },
           { lists: { some: { hostId: { not: actor.hostId } } } },
-          { sessions: { some: {} } },
+          { sessions: { some: { session: { quiz: { hostId: { not: actor.hostId } } } } } },
         ],
       },
     });
@@ -377,12 +400,29 @@ function seenBy(actor: Actor) {
       };
 }
 
-/** The host's own name for the caller, else the last name anyone gave. */
+/**
+ * Callers who really called into an approved game of this host. Being put into a game by hand
+ * does not count: any host can do that with any number.
+ */
+function calledInto(actor: Actor) {
+  const session = { approval: 'APPROVED' as const, quiz: { hostId: actor.hostId } };
+  return { OR: [{ callStates: { some: { session } } }, { answers: { some: { session } } }] };
+}
+
+/**
+ * The host's own name for the caller, else the admin's name for them. The admin sees every list,
+ * so without a name of their own they get the newest one a host gave.
+ */
 export function nameFor(
   p: { displayName: string | null; lists?: { hostId: string; displayName: string | null }[] },
   hostId: string,
+  isAdmin: boolean,
 ): string | null {
-  return p.lists?.find((l) => l.hostId === hostId)?.displayName ?? p.displayName;
+  return (
+    p.lists?.find((l) => l.hostId === hostId)?.displayName ??
+    p.displayName ??
+    (isAdmin ? (p.lists?.find((l) => l.displayName)?.displayName ?? null) : null)
+  );
 }
 
 /**

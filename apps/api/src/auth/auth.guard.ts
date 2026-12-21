@@ -35,10 +35,14 @@ export class HostAuthGuard implements CanActivate {
       where: { id: session.hostId },
       select: { email: true, name: true, role: true, status: true, sessionsValidFrom: true },
     });
-    if (!host || host.status !== 'ACTIVE') throw new UnauthorizedException();
-    if (!this.sessions.stillCounts(session, host.sessionsValidFrom)) {
+    if (!host || !this.sessions.stillCounts(session, host.sessionsValidFrom)) {
       throw new UnauthorizedException();
     }
+    // Says why, so the site shows "no access" and not a plain login page.
+    if (host.status === 'BLOCKED') {
+      throw new UnauthorizedException({ code: 'BLOCKED', message: 'This account is blocked' });
+    }
+    if (host.status !== 'ACTIVE') throw new UnauthorizedException();
     req.hostSession = {
       ...session,
       email: host.email,

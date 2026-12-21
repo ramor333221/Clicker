@@ -29,6 +29,7 @@ import { randomInt } from 'node:crypto';
 import { ownedBy, type Actor } from '../auth/actor';
 import { MailerService } from '../notify/mailer.service';
 import { formatPhone } from '../participants/format-phone';
+import { nameFor } from '../participants/callers.service';
 import { PhoneCrypto } from '../participants/phone-crypto';
 
 export { formatPhone };
@@ -45,6 +46,17 @@ type Db = Prisma.TransactionClient;
  * Host-side game control. Every method checks that the game belongs to the host (the admin may
  * control every game). A game opened by a host who is not the admin waits for the admin's approval.
  */
+/** The host who runs a game: names on its screens come from their list (the admin sees all). */
+interface Runner {
+  hostId: string;
+  isAdmin: boolean;
+}
+
+const listsFor = (r: Runner) => ({
+  where: r.isAdmin ? {} : { hostId: r.hostId },
+  orderBy: { createdAt: 'desc' as const },
+});
+
 @Injectable()
 export class GameService {
   constructor(
@@ -271,6 +283,7 @@ export class GameService {
       where: { id: s.quizId },
       select: {
         hostId: true,
+        host: { select: { role: true } },
         title: true,
         mode: true,
         finalMessage: true,
@@ -278,7 +291,9 @@ export class GameService {
       },
     });
     // Names come from the list of the host who runs the game.
-    const who = { include: { lists: { where: { hostId: quiz.hostId } } } };
+    const names: Runner = { hostId: quiz.hostId, isAdmin: quiz.host.role === 'ADMIN' };
+    const lists = listsFor(names);
+    const who = { include: { lists } };
     const ordered = inGameOrder(
       await this.prisma.question.findMany({ where: { quizId: s.quizId } }),
       s.questionOrder,
@@ -318,7 +333,9 @@ export class GameService {
           where: { sessionId },
           orderBy: [{ score: 'desc' }, { totalAnswerMs: 'asc' }],
           take: s.screenBoard === 'ALL' ? 1000 : 10,
-          include: { participant: who },
+          include: {
+            participant: { include: { lists, callStates: { where: { sessionId }, take: 1 } } },
+          },
         }),
         this.prisma.sessionParticipant.findMany({
           where: { sessionId, ...onCall },
@@ -340,7 +357,7 @@ export class GameService {
                 participant: {
                   include: {
                     callStates: { where: { sessionId, endedAt: null }, take: 1 },
-                    lists: { where: { hostId: quiz.hostId } },
+                    lists,
                   },
                 },
               },
@@ -381,7 +398,7 @@ export class GameService {
               include: {
                 participant: {
                   include: {
-                    lists: { where: { hostId: quiz.hostId } },
+                    lists,
                     // Their answer to the current question, if any.
                     answers: {
                       where: { sessionId, questionId: q?.id ?? NO_QUESTION, voided: false },
@@ -395,18 +412,21 @@ export class GameService {
           : Promise.resolve([]),
       ]);
 
+    const recorded = (p: { nameAudioPath: string | null; callStates: unknown[] }) =>
+      p.nameAudioPath !== null && (names.isAdmin || p.callStates.length > 0);
+
     /** The newest joins and answers, newest first: names pop up on the side of the projector. */
     const activity = [
       ...recent.map((p) => ({
         id: `j-${p.participantId}`,
         kind: 'join' as const,
-        name: this.displayName(p.participant),
+        name: this.displayName(p.participant, names),
         at: p.joinedAt,
       })),
       ...answers.map((a) => ({
         id: `a-${a.id}`,
         kind: 'answer' as const,
-        name: this.displayName(a.participant),
+        name: this.displayName(a.participant, names),
         at: a.answeredAt,
       })),
     ]
@@ -456,21 +476,21 @@ export class GameService {
       leaderboard: top.map((p, i) => ({
         rank: i + 1,
         participantId: p.participantId,
-        name: this.displayName(p.participant),
+        name: this.displayName(p.participant, names),
         score: p.score,
-        /** The host can play this caller's recorded name. */
-        hasRecording: p.participant.nameAudioPath !== null,
+        /** The host can play this caller's recorded name (not of a number they only typed in). */
+        hasRecording: recorded(p.participant),
       })),
-      recentJoins: recent.map((p) => this.displayName(p.participant)),
+      recentJoins: recent.map((p) => this.displayName(p.participant, names)),
       activity,
       fastest: quickest.map((a) => ({
         participantId: a.participantId,
-        name: this.displayName(a.participant),
+        name: this.displayName(a.participant, names),
         ms: a.answerMs,
       })),
       players: onLine.map((p) => ({
         participantId: p.participantId,
-        name: this.displayName(p.participant),
+        name: this.displayName(p.participant, names),
         score: p.score,
         hasRecording: p.participant.nameAudioPath !== null,
         /** Whether they answered the current question, and (in a quiz) whether they were right. */
@@ -484,8 +504,8 @@ export class GameService {
         participantId: p.participantId,
         /** False for a player the host added who has not called yet. */
         onCall: p.participant.callStates.length > 0,
-        name: this.displayName(p.participant),
-        hasRecording: p.participant.nameAudioPath !== null,
+        name: this.displayName(p.participant, names),
+        hasRecording: recorded(p.participant),
         joinedAt: p.joinedAt,
       })),
     };
@@ -497,14 +517,15 @@ export class GameService {
    */
   async integrity(actor: Actor, sessionId: string) {
     const game = await this.owned(this.prisma, actor, sessionId);
-    const { hostId } = await this.prisma.quiz.findUniqueOrThrow({
+    const { hostId, host } = await this.prisma.quiz.findUniqueOrThrow({
       where: { id: game.quizId },
-      select: { hostId: true },
+      select: { hostId: true, host: { select: { role: true } } },
     });
+    const names: Runner = { hostId, isAdmin: host.role === 'ADMIN' };
     const [saved, sums, events] = await Promise.all([
       this.prisma.sessionParticipant.findMany({
         where: { sessionId },
-        include: { participant: { include: { lists: { where: { hostId } } } } },
+        include: { participant: { include: { lists: listsFor(names) } } },
       }),
       this.prisma.$queryRaw<{ participant_id: string; score: bigint | null; ms: bigint | null }[]>`
         SELECT participant_id,
@@ -534,7 +555,7 @@ export class GameService {
     const mismatches = saved
       .map((sp) => ({
         participantId: sp.participantId,
-        name: this.displayName(sp.participant),
+        name: this.displayName(sp.participant, names),
         saved: { score: sp.score, totalAnswerMs: sp.totalAnswerMs },
         answers: fromAnswers.get(sp.participantId) ?? zero,
         log: fromLog.get(sp.participantId) ?? zero,
@@ -598,16 +619,18 @@ export class GameService {
   }
 
   /** Name the host typed, else the caller's number (projector and host only), else "guest". */
-  private displayName(p: {
-    displayName: string | null;
-    /** The game host's list entry for this caller, if any (already filtered to that host). */
-    lists?: { displayName: string | null }[];
-    phoneEnc: string | null;
-    isGuest: boolean;
-    forgottenAt: Date | null;
-  }) {
+  private displayName(
+    p: {
+      displayName: string | null;
+      lists: { hostId: string; displayName: string | null }[];
+      phoneEnc: string | null;
+      isGuest: boolean;
+      forgottenAt: Date | null;
+    },
+    runner: Runner,
+  ) {
     if (p.forgottenAt) return 'משתתף שנמחק';
-    const name = p.lists?.[0]?.displayName ?? p.displayName;
+    const name = nameFor(p, runner.hostId, runner.isAdmin);
     if (name) return name;
     if (p.phoneEnc) {
       try {

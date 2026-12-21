@@ -26,8 +26,8 @@ const CODE_TEXT: Record<string, string> = {
 };
 
 /**
- * Calls the API with the session cookie. A 401 sends the host to the login page,
- * remembering where they were.
+ * Calls the API with the session cookie. A 401 sends the host to the login page, remembering
+ * where they were; a blocked account sees there that it has no access.
  */
 export async function api<T>(
   path: string,
@@ -40,12 +40,12 @@ export async function api<T>(
     ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
     cache: 'no-store',
   });
+  const text = await res.text();
   if (res.status === 401 && path !== '/api/auth/login' && path !== '/api/auth/signup') {
     const next = encodeURIComponent(window.location.pathname);
-    window.location.assign(`/login?next=${next}`);
+    window.location.assign(text.includes('"BLOCKED"') ? '/login?blocked=1' : `/login?next=${next}`);
     throw new ApiError(401, 'Not logged in');
   }
-  const text = await res.text();
   if (!res.ok) {
     let message = text;
     let code: string | undefined;
