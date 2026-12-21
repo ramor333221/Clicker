@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { Blobs } from '@/components/Blobs';
+import { GoogleButton } from '@/components/GoogleButton';
 import { OwnerFooter } from '@/components/OwnerFooter';
 import { Logo } from '@/components/Logo';
 import { Button, ErrorNote } from '@/components/ui';
@@ -59,6 +60,7 @@ export default function SignupPage() {
           <h1 className="font-display text-2xl">בקשת הצטרפות</h1>
           <p className="text-ink-soft">החשבון ייפתח אחרי אישור המנהל.</p>
         </div>
+        <GoogleButton />
         <form onSubmit={submit} className="flex flex-col gap-4">
           <label className="flex flex-col gap-1.5">
             <span className="px-2 text-sm text-ink-soft">שם</span>

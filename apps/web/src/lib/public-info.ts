@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 
 export interface PublicInfo {
+  googleLogin?: boolean;
   dialNumber: string | null;
   contact: { name: string | null; email: string; phone: string | null } | null;
 }

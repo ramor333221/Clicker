@@ -210,6 +210,9 @@ const apiEnv = (webOrigin) => ({
   DIAL_NUMBER: cfg.DIAL_NUMBER,
   // Phone tones (infra/yemot/upload-tones.mjs uploads the files first).
   YEMOT_TONES: cfg.YEMOT_TONES || 'off',
+  // Optional: "log in with Google" (docs/vercel.md).
+  GOOGLE_CLIENT_ID: cfg.GOOGLE_CLIENT_ID,
+  GOOGLE_CLIENT_SECRET: cfg.GOOGLE_CLIENT_SECRET,
   // Optional: email to the admin when someone signs up or asks to open a game.
   RESEND_API_KEY: cfg.RESEND_API_KEY,
   ADMIN_NOTIFY_EMAIL:

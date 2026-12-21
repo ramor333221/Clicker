@@ -6,6 +6,8 @@ import { PrismaService } from '../prisma/prisma.service';
 const CACHE_MS = 60_000;
 
 export interface PublicInfo {
+  /** Whether "log in with Google" is set up. */
+  googleLogin: boolean;
   /** The number callers dial; null when not configured. */
   dialNumber: string | null;
   /** Whom to ask for an account or a game approval: the admin. */
@@ -32,7 +34,12 @@ export class PublicController {
       orderBy: { createdAt: 'asc' },
       select: { name: true, email: true, phone: true },
     });
-    const info: PublicInfo = { dialNumber: this.env.DIAL_NUMBER ?? null, contact: admin };
+    const googleLogin = Boolean(this.env.GOOGLE_CLIENT_ID && this.env.GOOGLE_CLIENT_SECRET);
+    const info: PublicInfo = {
+      googleLogin,
+      dialNumber: this.env.DIAL_NUMBER ?? null,
+      contact: admin,
+    };
     this.cached = { info, at: now };
     return info;
   }

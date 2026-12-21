@@ -36,6 +36,12 @@ export const EnvSchema = z.object({
   /** Yemot system number and password. Optional: without them, recorded names cannot be played. */
   YEMOT_SYSTEM: optional(z.string().regex(/^\d+$/, 'digits only')),
   YEMOT_PASSWORD: optional(z.string()),
+  /**
+   * "Log in with Google": the Web client from Google Cloud. Without both, the button is hidden.
+   * Its redirect URI is WEB_ORIGIN + /api/auth/google/callback.
+   */
+  GOOGLE_CLIENT_ID: optional(z.string()),
+  GOOGLE_CLIENT_SECRET: optional(z.string()),
   // --- Email to the admin when someone signs up or asks to open a game (Resend, optional) ---
   /** Without it no email is sent; the dashboard still shows what waits for approval. */
   RESEND_API_KEY: optional(z.string()),

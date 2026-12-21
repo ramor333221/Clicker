@@ -11,6 +11,10 @@ coverage
 next-env.d.ts
 .certs
 
+# Google login client files (they hold a secret)
+client_secret*.json
+client-secret*.json
+
 # Playwright
 test-results/
 playwright-report/
