@@ -15,6 +15,8 @@ export interface HostSession {
   email: string;
   /** Expiry, seconds since epoch. */
   exp: number;
+  /** Issued at, seconds since epoch. */
+  iat: number;
 }
 
 @Injectable()
@@ -44,13 +46,23 @@ export class SessionService {
         issuer: ISSUER,
         algorithms: ['HS256'],
       });
-      if (typeof payload.sub !== 'string' || typeof payload.email !== 'string' || !payload.exp) {
+      if (
+        typeof payload.sub !== 'string' ||
+        typeof payload.email !== 'string' ||
+        !payload.exp ||
+        !payload.iat
+      ) {
         return null;
       }
-      return { hostId: payload.sub, email: payload.email, exp: payload.exp };
+      return { hostId: payload.sub, email: payload.email, exp: payload.exp, iat: payload.iat };
     } catch {
       return null;
     }
+  }
+
+  /** False for a login from before the account's logins were cancelled. */
+  stillCounts(s: HostSession, validFrom: Date | null): boolean {
+    return !validFrom || s.iat * 1000 >= validFrom.getTime();
   }
 
   shouldRenew(s: HostSession, now: Date = new Date()): boolean {

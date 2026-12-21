@@ -1,4 +1,5 @@
 import {
+  ForbiddenException,
   BadRequestException,
   ConflictException,
   Injectable,
@@ -237,10 +238,17 @@ export class CallersService {
   /**
    * Deletes a caller on request: number, name and recording go; their answers stay, so past
    * results and other callers' ranks do not change. A later call from the same number starts
-   * over as a new caller.
+   * over as a new caller. A caller who is only on this host's list, and whom others know too,
+   * just leaves the list: anyone can open an account and list any number.
    */
   async forget(actor: Actor, id: string): Promise<void> {
     const p = await this.mine(actor, id);
+    if (!(await this.played(actor, id)) && (await this.knownToOthers(actor, id))) {
+      await this.prisma.hostCaller.deleteMany({
+        where: { participantId: id, hostId: actor.hostId },
+      });
+      return;
+    }
     await this.prisma.$transaction([
       this.prisma.participant.update({
         where: { id },
@@ -266,6 +274,7 @@ export class CallersService {
   /** Blocks the caller's number: new calls from it hear "goodbye" and are hung up. */
   async block(actor: Actor, id: string, note: string | undefined): Promise<void> {
     const p = await this.mine(actor, id);
+    await this.mustHavePlayed(actor, id);
     if (!p.phoneHash || !p.phoneEnc) throw new NotFoundException('This caller has no number');
     await this.prisma.$transaction([
       this.prisma.blockedNumber.upsert({
@@ -281,6 +290,7 @@ export class CallersService {
 
   async unblock(actor: Actor, id: string): Promise<void> {
     const p = await this.mine(actor, id);
+    await this.mustHavePlayed(actor, id);
     if (!p.phoneHash) return;
     await this.prisma.$transaction([
       this.prisma.blockedNumber.deleteMany({ where: { phoneHash: p.phoneHash } }),
@@ -300,6 +310,40 @@ export class CallersService {
       if (e instanceof RecordingNotFound) throw new NotFoundException('Recording not found');
       throw e;
     }
+  }
+
+  /** A block holds for the whole system, so a number merely typed into a list is not enough. */
+  private async mustHavePlayed(actor: Actor, id: string): Promise<void> {
+    if (!(await this.played(actor, id))) {
+      throw new ForbiddenException({ code: 'NOT_PLAYED', message: 'Not in any of your games' });
+    }
+  }
+
+  /** Whether the caller is in a game of this host that the admin approved. */
+  private async played(actor: Actor, id: string): Promise<boolean> {
+    if (actor.isAdmin) return true;
+    const n = await this.prisma.sessionParticipant.count({
+      where: {
+        participantId: id,
+        session: { approval: 'APPROVED', quiz: { hostId: actor.hostId } },
+      },
+    });
+    return n > 0;
+  }
+
+  private async knownToOthers(actor: Actor, id: string): Promise<boolean> {
+    const n = await this.prisma.participant.count({
+      where: {
+        id,
+        OR: [
+          { registeredAt: { not: null } },
+          { callStates: { some: {} } },
+          { lists: { some: { hostId: { not: actor.hostId } } } },
+          { sessions: { some: {} } },
+        ],
+      },
+    });
+    return n > 0;
   }
 
   /** A caller this host may see: one who joined at least one of the host's games. */

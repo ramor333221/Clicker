@@ -52,17 +52,11 @@ describe('login with Google', () => {
     expect(cookies(res).some((c) => c.startsWith('klk_session='))).toBe(false);
   });
 
-  it('a new person waits for the admin, then gets in', async () => {
-    const who = { googleId: 'new', email: 'new@gmail.com', name: 'New' };
-    expect(await back(who)).toEqual({ to: `${LOGIN}new`, session: undefined });
-    expect(await back(who)).toEqual({ to: `${LOGIN}pending`, session: undefined });
-    await s.prisma.host.update({ where: { email: who.email }, data: { status: 'ACTIVE' } });
-    const r = await back(who);
+  it('a new person gets an account and is in at once', async () => {
+    const r = await back({ googleId: 'new', email: 'new@gmail.com', name: 'New' });
     expect(r.to).toBe(`${LOGIN}ok`);
-    const me = await fetch(`${s.baseUrl}/api/auth/me`, {
-      headers: { cookie: r.session ?? '' },
-    });
-    expect(await me.json()).toEqual({ email: who.email, name: 'New', isAdmin: false });
+    const me = await fetch(`${s.baseUrl}/api/auth/me`, { headers: { cookie: r.session ?? '' } });
+    expect(await me.json()).toEqual({ email: 'new@gmail.com', name: 'New', isAdmin: false });
   });
 
   it('links an existing account by its email and keeps its password, name and role', async () => {
@@ -77,12 +71,22 @@ describe('login with Google', () => {
     expect((await back({ googleId: 'thief', email: 'old@gmail.com' })).to).toBe(`${LOGIN}failed`);
   });
 
-  it('drops an unconfirmed password when the real owner of a waiting email arrives', async () => {
-    await s.prisma.host.create({
-      data: { email: 'wait@gmail.com', passwordHash: 'stranger', status: 'PENDING' },
+  it('a stranger who signed up with the email first is out once its real owner arrives', async () => {
+    const res = await fetch(`${s.baseUrl}/api/auth/signup`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'Eve', email: 'v@gmail.com', password: 'eve-password-1' }),
     });
-    expect((await back({ googleId: 'w', email: 'wait@gmail.com' })).to).toBe(`${LOGIN}pending`);
-    const h = await s.prisma.host.findUniqueOrThrow({ where: { email: 'wait@gmail.com' } });
+    const stranger = cookies(res)[0]?.split(';')[0] ?? '';
+    const me = (cookie: string) =>
+      fetch(`${s.baseUrl}/api/auth/me`, { headers: { cookie } }).then((r) => r.status);
+    expect(await me(stranger)).toBe(200);
+    await new Promise((r) => setTimeout(r, 1_100));
+    const owner = await back({ googleId: 'v', email: 'v@gmail.com' });
+    expect(owner.to).toBe(`${LOGIN}ok`);
+    expect(await me(owner.session ?? '')).toBe(200);
+    expect(await me(stranger)).toBe(401);
+    const h = await s.prisma.host.findUniqueOrThrow({ where: { email: 'v@gmail.com' } });
     expect(h.passwordHash).toBeNull();
   });
 

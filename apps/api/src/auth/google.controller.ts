@@ -20,13 +20,13 @@ import { FLOW_COOKIE, FLOW_TTL_SEC, GoogleService, type GoogleIdentity } from '.
 import { SESSION_COOKIE, SessionService } from './session.service';
 
 /** What the login page is told: /login?google=<this>. */
-type Outcome = 'ok' | 'new' | 'pending' | 'blocked' | 'cancelled' | 'failed';
+type Outcome = 'ok' | 'pending' | 'blocked' | 'cancelled' | 'failed';
 
 const PATH = '/api/auth/google';
 
 /**
  * Logging in with Google. An existing account is found by its Google id or by its email; anyone
- * else becomes a request to join that waits for the admin, exactly like the sign-up form.
+ * else gets a new account at once, exactly like the sign-up form.
  */
 @Controller('api/auth/google')
 @UseGuards(ThrottlerGuard)
@@ -89,10 +89,7 @@ export class GoogleController {
       if (byEmail?.googleId) throw new Error('email is linked to another Google account');
       host = byEmail ? await this.link(byEmail, who) : null;
     }
-    if (!host) {
-      await this.join(who);
-      return 'new';
-    }
+    host ??= await this.join(who);
     if (host.status === 'PENDING') return 'pending';
     if (host.status === 'BLOCKED') return 'blocked';
 
@@ -108,17 +105,31 @@ export class GoogleController {
   }
 
   /**
-   * Google confirmed the email, the sign-up form did not. On an account still waiting for approval
-   * the password may be a stranger's who typed this email, so it is dropped.
+   * Google confirmed the email, the sign-up form did not: a stranger may have typed this email
+   * there first. So on an account opened by the form, and never approved by the admin, the
+   * password is dropped and earlier logins stop counting.
    */
   private async link(host: Host, who: GoogleIdentity): Promise<Host> {
+    const about = (type: string) =>
+      this.prisma.domainEvent.count({
+        where: {
+          type,
+          payload: {
+            path: [type === 'HOST_APPROVED' ? 'targetHostId' : 'hostId'],
+            equals: host.id,
+          },
+        },
+      });
+    const unconfirmed = (await about('HOST_SIGNED_UP')) > 0 && (await about('HOST_APPROVED')) === 0;
+    // Whole seconds, like the login's own time, so the login about to be issued counts.
+    const now = new Date(Math.floor(Date.now() / 1000) * 1000);
     const [linked] = await this.prisma.$transaction([
       this.prisma.host.update({
         where: { id: host.id },
         data: {
           googleId: who.googleId,
           ...(host.name ? {} : { name: who.name }),
-          ...(host.status === 'PENDING' ? { passwordHash: null } : {}),
+          ...(unconfirmed ? { passwordHash: null, sessionsValidFrom: now } : {}),
         },
       }),
       this.prisma.domainEvent.create({
@@ -128,17 +139,18 @@ export class GoogleController {
     return linked;
   }
 
-  private async join(who: GoogleIdentity): Promise<void> {
+  private async join(who: GoogleIdentity): Promise<Host> {
     const host = await this.prisma.host.create({
-      data: { email: who.email, name: who.name, googleId: who.googleId, status: 'PENDING' },
+      data: { email: who.email, name: who.name, googleId: who.googleId, status: 'ACTIVE' },
     });
     await this.prisma.domainEvent.create({
       data: { type: 'HOST_SIGNED_UP', payload: { hostId: host.id, via: 'google' } },
     });
     const shown = who.name ?? who.email;
-    await this.mailer.notifyAdmin(`Clicker: בקשת הצטרפות מ-${shown}`, [
-      `${shown} (${who.email}) נרשם/ה עם גוגל וממתין/ה לאישורך.`,
+    await this.mailer.notifyAdmin(`Clicker: הרשמה חדשה של ${shown}`, [
+      `${shown} (${who.email}) נרשם/ה למערכת עם גוגל.`,
     ]);
+    return host;
   }
 
   /** Lax, so the browser sends it when Google sends the person back. */

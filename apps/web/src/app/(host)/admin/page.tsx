@@ -87,7 +87,7 @@ export default function AdminPage() {
           <ShieldIcon className="text-violet" /> ניהול
         </h1>
         <p className="mt-1 text-ink-soft">
-          אישור משתמשים, ואישור כל משחק שנפתח. אישור משחק תקף ל-30 יום.
+          ניהול משתמשים, ואישור כל משחק שנפתח. משתמשים נרשמים בלי אישור. אישור משחק תקף ל-30 יום.
         </p>
       </div>
 

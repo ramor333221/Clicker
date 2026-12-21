@@ -64,18 +64,20 @@ enum ScreenBoard {
 }
 
 model Host {
-  id           String     @id @default(uuid()) @db.Uuid
-  email        String     @unique
-  name         String?
+  id                String     @id @default(uuid()) @db.Uuid
+  email             String     @unique
+  name              String?
   /// Contact phone. The admin's is shown to hosts as whom to ask for approval.
-  phone        String?
+  phone             String?
   /// Null for an account that logs in only with Google.
-  passwordHash String?    @map("password_hash")
+  passwordHash      String?    @map("password_hash")
   /// Google's fixed id of the person, once they logged in with Google.
-  googleId     String?    @unique @map("google_id")
-  role         HostRole   @default(HOST)
-  status       HostStatus @default(ACTIVE)
-  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  googleId          String?    @unique @map("google_id")
+  /// Logins from before this time no longer count; null = all count.
+  sessionsValidFrom DateTime?  @map("sessions_valid_from") @db.Timestamptz(3)
+  role              HostRole   @default(HOST)
+  status            HostStatus @default(ACTIVE)
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
 
   quizzes      Quiz[]
   addedCallers Participant[]
@@ -85,14 +87,14 @@ model Host {
 }
 
 model Quiz {
-  id        String   @id @default(uuid()) @db.Uuid
-  hostId    String   @map("host_id") @db.Uuid
-  title     String
-  mode      QuizMode
+  id           String   @id @default(uuid()) @db.Uuid
+  hostId       String   @map("host_id") @db.Uuid
+  title        String
+  mode         QuizMode
   /// Shown on the projector when the game ends, under the winners; null = none.
-  finalMessage String? @map("final_message")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  finalMessage String?  @map("final_message")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   host      Host          @relation(fields: [hostId], references: [id], onDelete: Cascade)
   questions Question[]

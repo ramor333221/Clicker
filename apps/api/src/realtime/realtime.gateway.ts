@@ -65,10 +65,15 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnMo
     const host = session
       ? await this.prisma.host.findUnique({
           where: { id: session.hostId },
-          select: { role: true, status: true },
+          select: { role: true, status: true, sessionsValidFrom: true },
         })
       : null;
-    if (!session || !host || host.status !== 'ACTIVE') {
+    if (
+      !session ||
+      !host ||
+      host.status !== 'ACTIVE' ||
+      !this.sessions.stillCounts(session, host.sessionsValidFrom)
+    ) {
       client.emit('unauthorized');
       client.disconnect(true);
       return null;

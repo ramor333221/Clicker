@@ -33,9 +33,12 @@ export class HostAuthGuard implements CanActivate {
     if (!session) throw new UnauthorizedException();
     const host = await this.prisma.host.findUnique({
       where: { id: session.hostId },
-      select: { email: true, name: true, role: true, status: true },
+      select: { email: true, name: true, role: true, status: true, sessionsValidFrom: true },
     });
     if (!host || host.status !== 'ACTIVE') throw new UnauthorizedException();
+    if (!this.sessions.stillCounts(session, host.sessionsValidFrom)) {
+      throw new UnauthorizedException();
+    }
     req.hostSession = {
       ...session,
       email: host.email,

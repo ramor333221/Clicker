@@ -21,6 +21,7 @@ const CODE_TEXT: Record<string, string> = {
   REJECTED: 'המנהל לא אישר את המשחק',
   ADMIN_ONLY: 'רק המנהל יכול לעשות זאת',
   EMAIL_TAKEN: 'כבר יש חשבון עם האימייל הזה',
+  NOT_PLAYED: 'אפשר לחסום רק מי שהשתתף באחד המשחקים שלך. לחסימה אחרת פנו למנהל',
   ADMIN_ACCOUNT: 'אי אפשר לשנות חשבון מנהל',
 };
 

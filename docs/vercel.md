@@ -65,8 +65,8 @@ node infra/vercel/deploy.mjs
 In Google Cloud, a **Web application** client with the redirect URI
 `https://<dashboard domain>/api/auth/google/callback`. Put its two values in `.env.vercel` as
 `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` and deploy. Without them the button is hidden.
-A person with no account becomes a request to join that the admin approves; an existing account
-is matched by its email. Logging in with a password keeps working.
+A person with no account gets one at once (only opening a game needs the admin); an existing
+account is matched by its email. Logging in with a password keeps working.
 
 ## Old games are deleted
 

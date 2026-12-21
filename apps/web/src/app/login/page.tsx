@@ -71,11 +71,6 @@ function LoginForm() {
   }
   return (
     <>
-      {(params.get('signed') === '1' || google === 'new') && (
-        <p role="status" className="mb-5 rounded-2xl bg-mint/30 px-4 py-3 text-center">
-          הבקשה נשלחה. תוכלו להיכנס אחרי שהמנהל יאשר אותה.
-        </p>
-      )}
       {googleError && (
         <div className="mb-5">
           <ErrorNote>{googleError}</ErrorNote>

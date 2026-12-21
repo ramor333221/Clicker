@@ -81,44 +81,54 @@ beforeAll(async () => {
 afterAll(() => s?.stop());
 
 describe('joining', () => {
-  it('a sign-up waits for the admin, then can log in', async () => {
-    const res = await post('/api/auth/signup', {
-      name: 'יוסי',
-      email: 'Yossi@Example.com',
-      password: 'yossi-password-1',
+  it('anyone signs up and is in at once, but a game still waits for the admin', async () => {
+    const form = { name: 'יוסי', email: 'Yossi@Example.com', password: 'yossi-password-1' };
+    const res = await post('/api/auth/signup', form);
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ email: 'yossi@example.com', name: 'יוסי', isAdmin: false });
+    const cookie = res.headers.getSetCookie()[0]?.split(';')[0] ?? '';
+    const me = await fetch(`${s.baseUrl}/api/auth/me`, { headers: { cookie } });
+    expect(me.status).toBe(200);
+    expect((await post('/api/auth/signup', form)).status).toBe(409);
+
+    const yossi = new HostClient(s.baseUrl);
+    await yossi.login('yossi@example.com', 'yossi-password-1', ip());
+    const q = await yossi.createQuiz(QUIZ);
+    const g = await yossi.startGame(q.id);
+    expect(await yossi.state(g.id)).toMatchObject({ approval: 'PENDING' });
+    const sum = await admin.request<{ pendingUsers: number; pendingGames: number }>(
+      'GET',
+      '/api/admin/summary',
+    );
+    expect(sum).toMatchObject({ pendingUsers: 0, pendingGames: 1 });
+    await s.prisma.host.delete({ where: { email: 'yossi@example.com' } });
+  });
+
+  it('a new account cannot block or erase a caller other people know', async () => {
+    const phone = '0529998877';
+    const known = await dina.request<{ id: string }>('POST', '/api/callers', {
+      phone,
+      name: 'רות',
     });
-    expect(res.status).toBe(202);
-    expect(
-      (
-        await post('/api/auth/signup', {
-          name: 'יוסי',
-          email: 'yossi@example.com',
-          password: 'yossi-password-1',
-        })
-      ).status,
-    ).toBe(409);
-
-    const login = () =>
-      post('/api/auth/login', { email: 'yossi@example.com', password: 'yossi-password-1' });
-    const waiting = await login();
-    expect(waiting.status).toBe(403);
-    expect(await waiting.json()).toMatchObject({ code: 'PENDING' });
-    // A wrong password does not reveal that the account exists and waits.
-    expect(
-      (await post('/api/auth/login', { email: 'yossi@example.com', password: 'wrong-pass-1' }))
-        .status,
-    ).toBe(401);
-
-    const sum = await admin.request<{ pendingUsers: number }>('GET', '/api/admin/summary');
-    expect(sum.pendingUsers).toBe(1);
-    const users = await admin.request<
-      { id: string; email: string; status: string; name: string }[]
-    >('GET', '/api/admin/users');
-    const yossi = users.find((u) => u.email === 'yossi@example.com')!;
-    expect(yossi).toMatchObject({ status: 'PENDING', name: 'יוסי' });
-
-    await admin.request('POST', `/api/admin/users/${yossi.id}/approve`);
-    expect((await login()).status).toBe(200);
+    const eve = (await makeHost('eve@example.com', 'HOST')).c;
+    const listed = await eve.request<{ id: string }>('POST', '/api/callers', { phone, name: 'x' });
+    expect(listed.id).toBe(known.id);
+    // Nor by putting the number into a game the admin has not approved.
+    const q = await eve.createQuiz(QUIZ);
+    const waiting = await eve.startGame(q.id);
+    await s.prisma.sessionParticipant.create({
+      data: { sessionId: waiting.id, participantId: known.id },
+    });
+    expect(await status(eve.request('POST', `/api/callers/${known.id}/block`, {}))).toBe(403);
+    expect(await status(eve.request('DELETE', `/api/callers/${known.id}/block`))).toBe(403);
+    expect(await status(eve.request('DELETE', `/api/callers/${known.id}`))).toBe(200);
+    const p = await s.prisma.participant.findUniqueOrThrow({
+      where: { id: known.id },
+      include: { lists: true },
+    });
+    expect(p.forgottenAt).toBeNull();
+    expect(p.phoneHash).not.toBeNull();
+    expect(p.lists.map((l) => l.hostId)).toEqual([dinaId]);
   });
 
   it('the admin adds an account that is active at once', async () => {

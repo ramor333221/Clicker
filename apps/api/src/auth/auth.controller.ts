@@ -20,7 +20,7 @@ import {
   type Signup,
   type UserName,
 } from '@klikerim/contracts';
-import { Prisma } from '@prisma/client';
+import { Prisma, type Host } from '@prisma/client';
 import type { Response } from 'express';
 import { ZodPipe } from '../common/zod.pipe';
 import { MailerService } from '../notify/mailer.service';
@@ -76,19 +76,23 @@ export class AuthController {
     return { email: host.email, name: host.name, isAdmin: host.role === 'ADMIN' };
   }
 
-  /** A new person asks to join. The account waits until the admin approves it. 3 per minute. */
+  /** Anyone may open an account and is logged in at once; each game needs the admin. 3 per minute. */
   @Post('signup')
-  @HttpCode(202)
+  @HttpCode(201)
   @UseGuards(ThrottlerGuard)
   @Throttle({ default: { limit: 3, ttl: 60_000 } })
-  async signup(@Body(new ZodPipe(SignupSchema)) body: Signup): Promise<{ status: 'PENDING' }> {
+  async signup(
+    @Body(new ZodPipe(SignupSchema)) body: Signup,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<Me> {
+    let host: Host;
     try {
-      const host = await this.prisma.host.create({
+      host = await this.prisma.host.create({
         data: {
           email: body.email,
           name: body.name,
           passwordHash: await hashPassword(body.password),
-          status: 'PENDING',
+          status: 'ACTIVE',
         },
       });
       await this.prisma.domainEvent.create({
@@ -100,10 +104,15 @@ export class AuthController {
       }
       throw e;
     }
-    await this.mailer.notifyAdmin(`Clicker: בקשת הצטרפות מ-${body.name}`, [
-      `${body.name} (${body.email}) נרשם/ה וממתין/ה לאישורך.`,
+    await this.mailer.notifyAdmin(`Clicker: הרשמה חדשה של ${body.name}`, [
+      `${body.name} (${body.email}) נרשם/ה למערכת.`,
     ]);
-    return { status: 'PENDING' };
+    res.cookie(
+      SESSION_COOKIE,
+      await this.sessions.issue(host.id, host.email),
+      this.sessions.cookieOptions(),
+    );
+    return { email: host.email, name: host.name, isAdmin: false };
   }
 
   @Post('logout')

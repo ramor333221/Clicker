@@ -11,7 +11,7 @@ import { api, ApiError } from '@/lib/api';
 
 const MIN_PASSWORD = 10;
 
-/** A new host asks to join. The account waits until the admin approves it. */
+/** Anyone may open an account and starts at once; opening a game needs the admin. */
 export default function SignupPage() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -29,7 +29,7 @@ export default function SignupPage() {
     setError(null);
     try {
       await api('/api/auth/signup', { method: 'POST', body: { name, email, password } });
-      window.location.assign('/login?signed=1');
+      window.location.assign('/quizzes');
     } catch (err) {
       setError(
         err instanceof ApiError && err.status === 429
@@ -57,8 +57,10 @@ export default function SignupPage() {
       >
         <div className="mb-8 flex flex-col items-center gap-3 text-center">
           <Logo />
-          <h1 className="font-display text-2xl">בקשת הצטרפות</h1>
-          <p className="text-ink-soft">החשבון ייפתח אחרי אישור המנהל.</p>
+          <h1 className="font-display text-2xl">הרשמה</h1>
+          <p className="text-ink-soft">
+            נרשמים ומתחילים ליצור חידונים. רק פתיחת משחק דורשת אישור של המנהל.
+          </p>
         </div>
         <GoogleButton />
         <form onSubmit={submit} className="flex flex-col gap-4">
@@ -100,7 +102,7 @@ export default function SignupPage() {
           </label>
           {error && <ErrorNote>{error}</ErrorNote>}
           <Button type="submit" big disabled={busy} className="mt-2">
-            {busy ? 'שולחים…' : 'שליחת בקשה'}
+            {busy ? 'נרשמים…' : 'הרשמה'}
           </Button>
           <p className="text-center text-sm text-ink-soft">
             כבר יש לכם חשבון?{' '}
