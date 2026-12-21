@@ -7,6 +7,8 @@ import {
 } from '@nestjs/common';
 import { ENV } from '../config/config.module';
 import type { Env } from '../config/env';
+import type { Prisma } from '@prisma/client';
+import { trialsKeptSince } from '../game/trial';
 import { PrismaService } from '../prisma/prisma.service';
 import { SystemService } from './system.service';
 
@@ -17,7 +19,7 @@ const BATCH = 100;
 const EVERY_MS = 6 * 3_600_000;
 
 /**
- * Deletes games 30 days after they ended, with their answers, scores, calls and audit log.
+ * Deletes games 30 days after they ended (trials after a day), with their answers, scores, calls and audit log.
  * Quizzes and the callers' list stay. On Vercel a daily cron calls it (see retention.controller);
  * a long-running server does it on a timer.
  */
@@ -47,10 +49,12 @@ export class RetentionService implements OnApplicationBootstrap, OnApplicationSh
   /** Nothing is deleted while safe mode is on. Returns how many games were deleted. */
   async purge(now: Date = new Date()): Promise<number> {
     if (await this.system.safeMode()) return 0;
-    const old = {
-      status: 'ENDED',
-      endedAt: { lt: new Date(now.getTime() - KEEP_GAMES_DAYS * DAY_MS) },
-    } as const;
+    const old: Prisma.GameSessionWhereInput = {
+      OR: [
+        { status: 'ENDED', endedAt: { lt: new Date(now.getTime() - KEEP_GAMES_DAYS * DAY_MS) } },
+        { trialUntil: { lte: trialsKeptSince(now) } },
+      ],
+    };
     let deleted = 0;
     for (;;) {
       const games = await this.prisma.gameSession.findMany({
@@ -72,7 +76,9 @@ export class RetentionService implements OnApplicationBootstrap, OnApplicationSh
       await this.prisma.domainEvent.create({
         data: { type: 'OLD_GAMES_DELETED', payload: { games: deleted, keptDays: KEEP_GAMES_DAYS } },
       });
-      this.log.log(`Deleted ${deleted} games that ended over ${KEEP_GAMES_DAYS} days ago`);
+      this.log.log(
+        `Deleted ${deleted} games past their time (${KEEP_GAMES_DAYS} days, trials a day)`,
+      );
     }
     return deleted;
   }

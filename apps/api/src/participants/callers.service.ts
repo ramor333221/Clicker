@@ -9,6 +9,7 @@ import type { AddCaller, ImportCallers, ImportCallersResult } from '@klikerim/co
 import { normalisePhone } from '@klikerim/yemot';
 import { ownedBy, type Actor } from '../auth/actor';
 import { formatPhone } from './format-phone';
+import { trialFull, trialOver } from '../game/trial';
 import { PrismaService } from '../prisma/prisma.service';
 import { PhoneCrypto } from './phone-crypto';
 import { RecordingNotFound, YemotFiles } from './yemot-files';
@@ -151,13 +152,26 @@ export class CallersService {
         })
       : null;
     if (input.gameId && !game) throw new NotFoundException('Game not found');
-    if (game?.status === 'ENDED') throw new ConflictException('The game has ended');
+    if (game && (game.status === 'ENDED' || trialOver(game, new Date()))) {
+      throw new ConflictException('The game has ended');
+    }
+    if (game?.trialUntil) {
+      // Checked before the number goes on the host's list, and again when the place is taken.
+      const known = await this.prisma.participant.findUnique({
+        where: { phoneHash: this.phones.hash(phone) },
+        select: { id: true },
+      });
+      if (await trialFull(this.prisma, game, known?.id ?? null)) throw noRoom();
+    }
 
     const { participant: p, isNew } = await this.putOnList(actor, phone, input.name);
     if (game) {
-      const joined = await this.prisma.sessionParticipant.createMany({
-        data: [{ sessionId: game.id, participantId: p.id }],
-        skipDuplicates: true,
+      const joined = await this.prisma.$transaction(async (db) => {
+        if (await trialFull(db, game, p.id)) throw noRoom();
+        return db.sessionParticipant.createMany({
+          data: [{ sessionId: game.id, participantId: p.id }],
+          skipDuplicates: true,
+        });
       });
       await this.prisma.domainEvent.create({
         data: {
@@ -388,6 +402,9 @@ export class CallersService {
   }
 }
 
+const noRoom = () =>
+  new ConflictException({ code: 'TRIAL_FULL', message: 'A trial game has two players at most' });
+
 /** A host sees callers on their list or who joined one of their games; the admin sees all. */
 function seenBy(actor: Actor) {
   return actor.isAdmin
@@ -401,11 +418,15 @@ function seenBy(actor: Actor) {
 }
 
 /**
- * Callers who really called into an approved game of this host. Being put into a game by hand
+ * Callers who really called into an approved game of this host (a trial was approved by no one). Being put into a game by hand
  * does not count: any host can do that with any number.
  */
 function calledInto(actor: Actor) {
-  const session = { approval: 'APPROVED' as const, quiz: { hostId: actor.hostId } };
+  const session = {
+    approval: 'APPROVED' as const,
+    trialUntil: null,
+    quiz: { hostId: actor.hostId },
+  };
   return { OR: [{ callStates: { some: { session } } }, { answers: { some: { session } } }] };
 }
 

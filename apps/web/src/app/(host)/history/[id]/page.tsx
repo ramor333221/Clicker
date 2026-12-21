@@ -45,6 +45,11 @@ export default function GameResultsPage() {
       </Link>
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="font-display text-4xl">{game.title}</h1>
+        {game.trialUntil && (
+          <span className="rounded-full bg-sun/60 px-3 py-0.5 text-sm">
+            משחק ניסיון · נמחק אחרי 24 שעות
+          </span>
+        )}
         <ModePill mode={game.mode} />
         <span className="text-ink-soft">{game.participants} משתתפים</span>
       </div>

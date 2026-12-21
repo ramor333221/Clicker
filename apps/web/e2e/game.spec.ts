@@ -49,8 +49,7 @@ test('a host runs a quiz in the browser while callers play by phone', async ({ p
 
   // Write a two-question quiz.
   await page.getByRole('link', { name: '+ חידון חדש' }).click();
-  await page.getByLabel('כותרת', { exact: true }).fill(title);
-  await page.getByRole('button', { name: 'המשך לשאלות' }).click();
+  await page.getByLabel('שם החידון', { exact: true }).fill(title);
   await page.getByLabel('נוסח השאלה', { exact: true }).fill('כמה זה שתיים ועוד שתיים?');
   // The right answer and the wrong ones each have a place; the keys are mixed on saving.
   await page.getByLabel('התשובה הנכונה', { exact: true }).fill('ארבע');

@@ -1,11 +1,17 @@
 import { ForbiddenException } from '@nestjs/common';
 import type { GameApproval, Prisma } from '@prisma/client';
 
-/** Games callers may join now: approved by the admin, and the approval has not run out. */
+/**
+ * Games callers may join now: approved by the admin (or a trial, which needs no approval), and
+ * their time has not run out.
+ */
 export function playableWhere(now: Date): Prisma.GameSessionWhereInput {
   return {
     approval: 'APPROVED',
-    OR: [{ approvedUntil: null }, { approvedUntil: { gt: now } }],
+    AND: [
+      { OR: [{ approvedUntil: null }, { approvedUntil: { gt: now } }] },
+      { OR: [{ trialUntil: null }, { trialUntil: { gt: now } }] },
+    ],
   };
 }
 

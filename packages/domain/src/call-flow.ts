@@ -66,6 +66,8 @@ export interface CallContext {
    * Absent means 'ok'.
    */
   pinGuard?: 'ok' | 'strict' | 'locked';
+  /** The PIN is right, but the game is a trial that already has all its players. */
+  full?: boolean;
   /** The value the caller entered for the input we asked for; undefined if none arrived. */
   input: string | undefined;
   me: {
@@ -172,6 +174,13 @@ function askPin(call: CallSnapshot, prefix: Speech[]): Decision {
 function onPin(ctx: CallContext, call: CallSnapshot): Decision {
   const game = ctx.game;
   if (game && game.status !== 'ENDED') {
+    if (ctx.full) {
+      return {
+        prompt: say([he.trialFull, he.goodbye], { type: 'hangup' }),
+        next: { ...call, step: 'FINISHED' },
+        effects: [],
+      };
+    }
     const joined: CallSnapshot = { ...call, sessionId: game.id, pinAttempts: 0 };
     if (ctx.registration?.needed) {
       return {

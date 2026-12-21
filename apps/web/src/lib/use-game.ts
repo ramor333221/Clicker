@@ -12,6 +12,8 @@ export interface LiveGame {
   connected: boolean;
   /** Milliseconds left until the question closes, on the server's clock; still during a break. */
   msLeft: number | null;
+  /** On a running trial game: milliseconds until it ends by itself; else null. */
+  trialLeft: number | null;
   /**
    * One host action, or a few in a row (each on top of the one before). `position` goes with
    * OPEN_AT: the question to open.
@@ -112,8 +114,13 @@ export function useGame(gameId: string): LiveGame {
       ? Math.max(0, closeAt - (stopped ?? now + skew.current))
       : null;
 
-  // A question closes by time without any event: reload once it has.
-  const timeUp = msLeft === 0;
+  const trialLeft =
+    game?.trialUntil && game.status !== 'ENDED'
+      ? Math.max(0, new Date(game.trialUntil).getTime() - (now + skew.current))
+      : null;
+
+  // A question closes, and a trial ends, by time without any event: reload once it has.
+  const timeUp = msLeft === 0 || trialLeft === 0;
   useEffect(() => {
     if (timeUp) void reload();
   }, [timeUp, reload]);
@@ -142,5 +149,5 @@ export function useGame(gameId: string): LiveGame {
     [game, gameId, reload],
   );
 
-  return { game, error, connected, msLeft, act, reload, busy };
+  return { game, error, connected, msLeft, trialLeft, act, reload, busy };
 }

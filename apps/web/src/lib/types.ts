@@ -32,6 +32,9 @@ export interface GameSnapshot {
   approval: GameApproval;
   /** The game may be played until then (30 days from the admin's approval); null = no limit. */
   approvedUntil: string | null;
+  /** Set on a trial game: when it ends by itself. */
+  trialUntil?: string | null;
+  quizId: string;
   questionCount: number;
   question: QuestionView | null;
   /** Where each part starts in this game's order (1-based positions). */
@@ -125,6 +128,8 @@ export interface QuizSummary {
   mode: QuizMode;
   questionCount: number;
   gameCount: number;
+  /** A trial game may be opened: until the admin approves the quiz. */
+  canTry: boolean;
   updatedAt: string;
   /** Another host's quiz, seen by the admin: whose it is. */
   owner: string | null;
@@ -136,6 +141,7 @@ export interface QuizDetail {
   mode: QuizMode;
   finalMessage?: string | null;
   locked: boolean;
+  canTry: boolean;
   questions: QuestionView[];
 }
 
@@ -150,6 +156,7 @@ export interface GameSummary {
   endedAt: string | null;
   approval: GameApproval;
   approvedUntil: string | null;
+  trialUntil?: string | null;
   owner: string | null;
 }
 

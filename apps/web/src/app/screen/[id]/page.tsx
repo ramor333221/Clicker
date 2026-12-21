@@ -6,10 +6,11 @@ import { AnswerBars } from '@/components/AnswerBars';
 import { Blobs } from '@/components/Blobs';
 import { Countdown } from '@/components/Countdown';
 import { Leaderboard } from '@/components/Leaderboard';
-import { BoltIcon, PhoneIcon, TrophyIcon, UsersIcon } from '@/components/Icons';
+import { BoltIcon, FlaskIcon, PhoneIcon, TrophyIcon, UsersIcon } from '@/components/Icons';
 import { Logo } from '@/components/Logo';
 import { OwnerFooter } from '@/components/OwnerFooter';
 import { partLook } from '@/components/Parts';
+import { clock } from '@/components/Trial';
 import { Bump, Confetti, FloatingKeys } from '@/components/ScreenFx';
 import { KEY_COLORS } from '@/lib/config';
 import { useDialNumber } from '@/lib/public-info';
@@ -20,7 +21,7 @@ import { isAsking, useGame } from '@/lib/use-game';
 /** The big screen in the room. Shows nothing the host must keep hidden until they reveal it. */
 export default function ScreenPage() {
   const { id } = useParams<{ id: string }>();
-  const { game, msLeft } = useGame(id);
+  const { game, msLeft, trialLeft } = useGame(id);
   const dial = useDialNumber();
   useFitScreen();
   useQuietScreen();
@@ -49,6 +50,7 @@ export default function ScreenPage() {
       <ScreenBody
         game={game}
         msLeft={msLeft}
+        trialLeft={trialLeft}
         dial={dial}
         live={live}
         timeUp={timeUp}
@@ -63,6 +65,7 @@ export default function ScreenPage() {
 function ScreenBody({
   game,
   msLeft,
+  trialLeft,
   dial,
   live,
   timeUp,
@@ -72,6 +75,7 @@ function ScreenBody({
 }: {
   game: GameSnapshot | null;
   msLeft: number | null;
+  trialLeft: number | null;
   dial: string | null;
   live: boolean;
   timeUp: boolean;
@@ -92,6 +96,19 @@ function ScreenBody({
         <div className="edge-alarm pointer-events-none fixed inset-0 z-0" aria-hidden="true" />
       )}
       {live && game && <SideFeed items={game.activity ?? []} serverNow={game.serverNow} />}
+      {game?.trialUntil && (
+        <p className="font-display absolute top-0 left-1/2 z-10 flex -translate-x-1/2 items-center gap-3 rounded-b-3xl bg-sun px-8 py-1.5 text-xl whitespace-nowrap text-midnight">
+          <FlaskIcon /> {t.trial}
+          {trialLeft !== null && (
+            <>
+              <span className="min-w-14 text-center text-2xl tabular-nums" dir="ltr">
+                {clock(trialLeft)}
+              </span>
+              <span className="text-base">{t.trialLimit}</span>
+            </>
+          )}
+        </p>
+      )}
       <div className="flex h-full flex-col px-12 py-10">
         <header className="flex items-center justify-between">
           {/* The logo is sized in pixels: zoom it with the rest of the screen. */}

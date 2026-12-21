@@ -157,6 +157,8 @@ model GameSession {
   approval          GameApproval   @default(APPROVED)
   /// The game can be played until this time (30 days from approval); null = no limit.
   approvedUntil     DateTime?      @map("approved_until") @db.Timestamptz(3)
+  /// Set on a trial game: it ends by itself then. Trials need no approval and do not lock the quiz.
+  trialUntil        DateTime?      @map("trial_until") @db.Timestamptz(3)
   /// Optimistic lock: host actions update WHERE version = :expected.
   version           Int            @default(0)
   createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)

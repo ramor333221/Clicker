@@ -256,5 +256,13 @@ export type SafeMode = z.infer<typeof SafeModeSchema>;
 export const BlockCallerSchema = z.object({ note: z.string().trim().max(200).optional() }).strict();
 export type BlockCaller = z.infer<typeof BlockCallerSchema>;
 
-export const StartGameSchema = z.object({ quizId: z.string().uuid() }).strict();
+/** A trial game needs no approval: it runs this many minutes, for this many players. */
+export const TRIAL_MINUTES = 5;
+export const TRIAL_PLAYERS = 2;
+/** A trial's results are kept this many hours after it, then deleted. */
+export const TRIAL_KEEP_HOURS = 24;
+
+export const StartGameSchema = z
+  .object({ quizId: z.string().uuid(), trial: z.boolean().default(false) })
+  .strict();
 export type StartGame = z.infer<typeof StartGameSchema>;

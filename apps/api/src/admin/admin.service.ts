@@ -36,7 +36,7 @@ export class AdminService {
     });
     const live = await this.prisma.gameSession.groupBy({
       by: ['quizId'],
-      where: { status: { not: 'ENDED' } },
+      where: { status: { not: 'ENDED' }, trialUntil: null },
       _count: { _all: true },
     });
     const quizHosts = new Map(
@@ -275,6 +275,7 @@ export class AdminService {
   private async openGame(db: Db, id: string) {
     const g = await db.gameSession.findUnique({ where: { id } });
     if (!g) throw new NotFoundException('Game not found');
+    if (g.trialUntil) throw new ConflictException('A trial game needs no approval');
     if (g.status === 'ENDED') throw new ConflictException('This game has already ended');
     return g;
   }

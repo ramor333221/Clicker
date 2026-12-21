@@ -22,6 +22,7 @@ import { ENV } from '../config/config.module';
 import type { Env } from '../config/env';
 import { playableWhere } from '../game/approval';
 import { loadGameView } from '../game/game-view';
+import { trialFull } from '../game/trial';
 import { PhoneCrypto } from '../participants/phone-crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { SystemService } from '../system/system.service';
@@ -101,12 +102,19 @@ export class CallFlowService {
         const input = call.pendingInput ? req.values[call.pendingInput] : undefined;
         const snapshot = isNew ? null : toSnapshot(call);
 
-        const { game, rejoining } = await this.findGame(db, snapshot, participantId, input, now);
+        const { game, rejoining, full } = await this.findGame(
+          db,
+          snapshot,
+          participantId,
+          input,
+          now,
+        );
         const ctx: CallContext = {
           now,
           call: snapshot,
           game,
           rejoining,
+          full,
           registration: this.registration(participantId),
           ...(isNew || snapshot?.step === 'ENTER_PIN'
             ? { pinGuard: await this.pinGuard(db, phoneHash, now) }
@@ -223,14 +231,18 @@ export class CallFlowService {
     participantId: string,
     input: string | undefined,
     now: Date,
-  ): Promise<{ game: GameView | null; rejoining: boolean }> {
+  ): Promise<{ game: GameView | null; rejoining: boolean; full?: boolean }> {
     if (call && call.step === 'ENTER_PIN') {
       if (!input || !/^\d{6}$/.test(input)) return { game: null, rejoining: false };
       const s = await db.gameSession.findFirst({
         where: { pin: input, status: { not: 'ENDED' }, ...playableWhere(now) },
-        select: { id: true },
+        select: { id: true, trialUntil: true },
       });
-      return { game: s ? await loadGameView(db, s.id, now) : null, rejoining: false };
+      return {
+        game: s ? await loadGameView(db, s.id, now) : null,
+        rejoining: false,
+        full: s ? await trialFull(db, s, participantId) : false,
+      };
     }
     if (call) {
       return {

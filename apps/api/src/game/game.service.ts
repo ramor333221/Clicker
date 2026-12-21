@@ -5,7 +5,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import type { GameAction } from '@klikerim/contracts';
+import { TRIAL_MINUTES, type GameAction } from '@klikerim/contracts';
 import {
   closeQuestion,
   DomainError,
@@ -35,6 +35,7 @@ import { PhoneCrypto } from '../participants/phone-crypto';
 export { formatPhone };
 import { PrismaService } from '../prisma/prisma.service';
 import { assertPlayable, pinToShow } from './approval';
+import { endOverdueTrials, keptWhere, trialOver, trialsKeptSince } from './trial';
 import { inGameOrder } from './game-view';
 
 /** Matches no question: used when no question is current. */
@@ -67,9 +68,10 @@ export class GameService {
 
   /**
    * Starts a game in the lobby with a fresh PIN; retries if the PIN is taken by an active game.
-   * The admin's games are approved at once; others wait for the admin.
+   * The admin's games are approved at once; others wait for the admin. A trial needs no approval:
+   * it takes the place of the host's earlier trial, and is refused once the quiz is approved.
    */
-  async startGame(actor: Actor, quizId: string): Promise<GameSession> {
+  async startGame(actor: Actor, quizId: string, trial = false): Promise<GameSession> {
     const hostId = actor.hostId;
     const quiz = await this.prisma.quiz.findFirst({
       where: { id: quizId, ...ownedBy(actor) },
@@ -85,20 +87,44 @@ export class GameService {
           orderBy: { approvedUntil: 'desc' },
           select: { approvedUntil: true },
         });
-    const approval = actor.isAdmin || earlier ? 'APPROVED' : 'PENDING';
-    const approvedUntil = earlier?.approvedUntil ?? null;
+    const approval = actor.isAdmin || earlier || trial ? 'APPROVED' : 'PENDING';
+    const approvedUntil = trial ? null : (earlier?.approvedUntil ?? null);
+    const trialUntil = trial ? new Date(now.getTime() + TRIAL_MINUTES * 60_000) : null;
     if (!quiz) throw new NotFoundException('Quiz not found');
     if (quiz._count.questions === 0) throw new BadRequestException('The quiz has no questions');
+    if (trial && earlier) {
+      throw new ConflictException({
+        code: 'ALREADY_APPROVED',
+        message: 'This quiz is approved; open the real game',
+      });
+    }
+    await endOverdueTrials(this.prisma, now);
 
     for (let attempt = 0; attempt < 8; attempt++) {
       const pin = generatePin(() => randomInt(0, 1_000_000) / 1_000_000);
       try {
         const s = await this.prisma.$transaction(async (db) => {
+          if (trial) {
+            // One trial at a time for each host; the lock keeps a double click from opening two.
+            await db.$queryRaw`SELECT id FROM hosts WHERE id = ${quiz.hostId}::uuid FOR UPDATE`;
+            await db.gameSession.updateMany({
+              where: {
+                trialUntil: { not: null },
+                status: { not: 'ENDED' },
+                quiz: { hostId: quiz.hostId },
+              },
+              data: { status: 'ENDED', endedAt: now, version: { increment: 1 } },
+            });
+          }
           const s = await db.gameSession.create({
-            data: { quizId, pin, approval, approvedUntil },
+            data: { quizId, pin, approval, approvedUntil, trialUntil },
           });
           await db.domainEvent.create({
-            data: { sessionId: s.id, type: 'GAME_STARTED', payload: { quizId, hostId, approval } },
+            data: {
+              sessionId: s.id,
+              type: trial ? 'TRIAL_STARTED' : 'GAME_STARTED',
+              payload: { quizId, hostId, approval },
+            },
           });
           return s;
         });
@@ -127,8 +153,10 @@ export class GameService {
     { action, version, position }: GameAction,
     now: Date = new Date(),
   ): Promise<GameSession> {
+    // Outside the transaction, so it is written down even though the action is then refused.
+    await this.owned(this.prisma, actor, sessionId, now);
     return this.prisma.$transaction(async (db) => {
-      const s = await this.owned(db, actor, sessionId);
+      const s = await this.owned(db, actor, sessionId, now);
       if (s.version !== version) {
         throw new ConflictException({ message: 'Game changed', version: s.version });
       }
@@ -239,8 +267,9 @@ export class GameService {
   /** The host's games, newest first: running games for live control, ended ones for history. */
   async list(actor: Actor) {
     const now = new Date();
+    await endOverdueTrials(this.prisma, now);
     const games = await this.prisma.gameSession.findMany({
-      where: { quiz: ownedBy(actor) },
+      where: { quiz: ownedBy(actor), ...keptWhere(now) },
       orderBy: { createdAt: 'desc' },
       take: 200,
       include: {
@@ -266,6 +295,7 @@ export class GameService {
       endedAt: g.endedAt,
       approval: g.approval,
       approvedUntil: g.approvedUntil,
+      trialUntil: g.trialUntil,
       /** Whose game it is; shown to the admin for other hosts' games. */
       owner: g.quiz.hostId === actor.hostId ? null : (g.quiz.host.name ?? g.quiz.host.email),
     }));
@@ -279,7 +309,11 @@ export class GameService {
 
   /** The snapshot without an ownership check: callers must have checked it already. */
   async snapshotById(sessionId: string, now: Date = new Date()) {
-    const s = await this.prisma.gameSession.findUniqueOrThrow({ where: { id: sessionId } });
+    let s = await this.prisma.gameSession.findUniqueOrThrow({ where: { id: sessionId } });
+    if (s.status !== 'ENDED' && trialOver(s, now)) {
+      await endOverdueTrials(this.prisma, now);
+      s = await this.prisma.gameSession.findUniqueOrThrow({ where: { id: sessionId } });
+    }
     const quiz = await this.prisma.quiz.findUniqueOrThrow({
       where: { id: s.quizId },
       select: {
@@ -457,6 +491,9 @@ export class GameService {
       screenLang: s.screenLang === 'en' ? ('en' as const) : ('he' as const),
       approval: s.approval,
       approvedUntil: s.approvedUntil,
+      /** Set on a trial game: when it ends by itself. */
+      trialUntil: s.trialUntil,
+      quizId: s.quizId,
       questionCount: quiz._count.questions,
       question: q,
       parts,
@@ -799,9 +836,22 @@ export class GameService {
     return this.questionOrder(actor, sessionId);
   }
 
-  private async owned(db: Db | PrismaService, actor: Actor, sessionId: string) {
-    const s = await db.gameSession.findFirst({ where: { id: sessionId, quiz: ownedBy(actor) } });
-    if (!s) throw new NotFoundException('Game not found');
+  /** The host's game. A trial whose minutes are over is ended first; after a day it is gone. */
+  private async owned(
+    db: Db | PrismaService,
+    actor: Actor,
+    sessionId: string,
+    now: Date = new Date(),
+  ) {
+    const find = () => db.gameSession.findFirst({ where: { id: sessionId, quiz: ownedBy(actor) } });
+    let s = await find();
+    if (s && s.status !== 'ENDED' && trialOver(s, now)) {
+      await endOverdueTrials(db, now);
+      s = await find();
+    }
+    if (!s || (s.trialUntil && s.trialUntil <= trialsKeptSince(now))) {
+      throw new NotFoundException('Game not found');
+    }
     return s;
   }
 }

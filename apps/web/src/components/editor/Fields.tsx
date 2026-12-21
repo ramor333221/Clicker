@@ -1,7 +1,7 @@
 'use client';
 
 import { FINAL_MESSAGE_MAX, PART_TITLE_MAX, type PartTheme } from '@klikerim/contracts';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -56,83 +56,6 @@ export const KIND = {
 /** `i` is the question's place: only the first one can be the trial question. */
 export const kindOf = (q: Draft, i: number): keyof typeof KIND =>
   q.correctOption === null ? 'poll' : i === 0 && q.practice ? 'trial' : 'quiz';
-
-/** Step one of a new quiz: only its name. */
-export function TitleStep({
-  value,
-  isNew,
-  onChange,
-  onNext,
-}: {
-  value: string;
-  isNew: boolean;
-  onChange: (v: string) => void;
-  onNext: () => void;
-}) {
-  const [missing, setMissing] = useState(false);
-  return (
-    <div className="flex min-h-0 flex-1 items-center justify-center py-6">
-      <form
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (value.trim()) onNext();
-          else setMissing(true);
-        }}
-        className="flex w-full max-w-lg flex-col gap-6 rounded-[32px] bg-white p-8 shadow-[0_10px_40px_rgba(75,50,184,0.10)] sm:p-10"
-      >
-        {isNew && (
-          <ol className="flex items-center justify-center gap-3 text-sm" aria-label="שלבים">
-            <li className="flex items-center gap-2" aria-current="step">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-violet text-xs text-white">
-                1
-              </span>
-              השם
-            </li>
-            <li className="h-px w-10 bg-lilac-line" aria-hidden="true" />
-            <li className="flex items-center gap-2 text-ink-soft">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-mist-2 text-xs">
-                2
-              </span>
-              השאלות
-            </li>
-          </ol>
-        )}
-        <div className="text-center">
-          <h2 className="font-display text-2xl">איך קוראים לחידון?</h2>
-          <p className="mt-1 text-sm text-ink-soft">השם יופיע על המסך של המשתתפים</p>
-        </div>
-        <div>
-          <input
-            autoFocus
-            aria-label="כותרת"
-            aria-invalid={missing || undefined}
-            aria-describedby={missing ? 'title-missing' : undefined}
-            placeholder="למשל: חידון פרשת השבוע"
-            maxLength={120}
-            value={value}
-            onChange={(e) => {
-              setMissing(false);
-              onChange(e.target.value);
-            }}
-            className={`${field} h-12 text-center text-lg`}
-          />
-          {missing && (
-            <p id="title-missing" role="alert" className="mt-2 text-center text-sm text-danger">
-              צריך לכתוב שם כדי להמשיך
-            </p>
-          )}
-        </div>
-        <button
-          type="submit"
-          className="font-display h-12 rounded-xl bg-violet text-lg text-white transition hover:bg-violet-deep"
-        >
-          {isNew ? 'המשך לשאלות' : 'חזרה לשאלות'}
-        </button>
-      </form>
-    </div>
-  );
-}
 
 /** Everything about one question. The card's colour and icon tell which kind it is. */
 export function QuestionFields({

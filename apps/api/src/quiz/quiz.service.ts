@@ -20,7 +20,8 @@ export class QuizService {
       where: ownedBy(actor),
       orderBy: { updatedAt: 'desc' },
       include: {
-        _count: { select: { questions: true, sessions: true } },
+        _count: { select: { questions: true, sessions: { where: REAL } } },
+        sessions: { where: approvedNow(), select: { id: true }, take: 1 },
         host: { select: { email: true, name: true } },
       },
     });
@@ -32,6 +33,8 @@ export class QuizService {
       mode: q.mode,
       questionCount: q._count.questions,
       gameCount: q._count.sessions,
+      /** A trial game may be opened: until the admin approves the quiz (always, for the admin). */
+      canTry: actor.isAdmin || q.sessions.length === 0,
       updatedAt: q.updatedAt,
     }));
   }
@@ -41,7 +44,8 @@ export class QuizService {
       where: { id, ...ownedBy(actor) },
       include: {
         questions: { orderBy: { position: 'asc' } },
-        _count: { select: { sessions: true } },
+        sessions: { where: approvedNow(), select: { id: true }, take: 1 },
+        _count: { select: { sessions: { where: REAL } } },
       },
     });
     if (!q) throw new NotFoundException('Quiz not found');
@@ -52,6 +56,7 @@ export class QuizService {
       finalMessage: q.finalMessage,
       /** A quiz that has been played is read-only, so past results keep their questions. */
       locked: q._count.sessions > 0,
+      canTry: actor.isAdmin || q.sessions.length === 0,
       questions: q.questions.map(toQuestionView),
     };
   }
@@ -82,14 +87,32 @@ export class QuizService {
       if (q._count.sessions > 0) {
         throw new ConflictException('This quiz has been played; duplicate it to make changes');
       }
-      await db.question.deleteMany({ where: { quizId: id } });
+      const before = await db.question.findMany({
+        where: { quizId: id },
+        orderBy: { position: 'asc' },
+      });
+      const after = rows(input);
+      const changed =
+        before.length !== after.length ||
+        after.some((r, i) =>
+          Object.entries(r).some(
+            ([k, v]) => JSON.stringify(before[i]![k as keyof typeof r]) !== JSON.stringify(v),
+          ),
+        );
+      if (changed) {
+        // Trials of the old questions go with them: their answers would have nothing to point at.
+        const trial = { quizId: id, trialUntil: { not: null } };
+        await db.callState.deleteMany({ where: { session: trial } });
+        await db.gameSession.deleteMany({ where: trial });
+        await db.question.deleteMany({ where: { quizId: id } });
+      }
       await db.quiz.update({
         where: { id },
         data: {
           title: input.title,
           mode: input.mode,
           finalMessage: input.finalMessage,
-          questions: { create: rows(input) },
+          ...(changed && { questions: { create: after } }),
         },
       });
       await db.domainEvent.create({
@@ -157,7 +180,9 @@ export class QuizService {
   async remove(actor: Actor, id: string): Promise<void> {
     await this.prisma.$transaction(async (db) => {
       await this.owned(db, actor, id);
-      const live = await db.gameSession.count({ where: { quizId: id, status: { not: 'ENDED' } } });
+      const live = await db.gameSession.count({
+        where: { quizId: id, status: { not: 'ENDED' }, ...REAL },
+      });
       if (live > 0) throw new ConflictException('End the running game first');
       await db.quiz.delete({ where: { id } });
       await db.domainEvent.create({
@@ -169,12 +194,21 @@ export class QuizService {
   private async owned(db: Prisma.TransactionClient, actor: Actor, id: string) {
     const q = await db.quiz.findFirst({
       where: { id, ...ownedBy(actor) },
-      include: { _count: { select: { sessions: true } } },
+      include: { _count: { select: { sessions: { where: REAL } } } },
     });
     if (!q) throw new NotFoundException('Quiz not found');
     return q;
   }
 }
+
+/** Trials do not count as games: they neither lock a quiz nor stop deleting it. */
+const REAL = { trialUntil: null } as const;
+
+/** The admin approved a game of the quiz, and the approval still holds. */
+const approvedNow = () => ({
+  approval: 'APPROVED' as const,
+  approvedUntil: { gt: new Date() },
+});
 
 function rows(input: CreateQuiz) {
   return input.questions.map((q, i) => ({

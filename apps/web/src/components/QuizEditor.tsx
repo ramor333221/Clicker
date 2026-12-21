@@ -9,13 +9,15 @@ import { callerPreview } from '@/lib/caller-preview';
 import type { QuizDetail } from '@/lib/types';
 import { useUnsavedGuard } from '@/lib/unsaved';
 import { CheckBurst } from './CheckBurst';
-import { EndFields, KIND, kindOf, PartFields, QuestionFields, TitleStep } from './editor/Fields';
+import { EndFields, KIND, kindOf, PartFields, QuestionFields } from './editor/Fields';
 import { ScreenDemo, type Demo } from './editor/ScreenDemo';
 import {
   CheckIcon,
   CopyIcon,
   EyeIcon,
+  FlaskIcon,
   LayersIcon,
+  ListIcon,
   MessageIcon,
   PencilIcon,
   PhoneIcon,
@@ -24,6 +26,7 @@ import {
 } from './Icons';
 import { PART_LOOK, PART_THEMES } from './Parts';
 import { TopBar } from './TopBar';
+import { TRIAL_LINE, useTrial } from './Trial';
 import { ErrorNote } from './ui';
 
 export interface Draft {
@@ -138,11 +141,13 @@ export function QuizEditor({ initial }: { initial?: QuizDetail }) {
     })) ?? [blank()],
   );
   const [finalMessage, setFinalMessage] = useState(initial?.finalMessage ?? '');
-  const [step, setStep] = useState<'title' | 'questions'>(initial ? 'questions' : 'title');
+  const nameField = useRef<HTMLInputElement>(null);
+  const [nameMissing, setNameMissing] = useState(false);
   const [sel, setSel] = useState(0);
   const [view, setView] = useState<View>('question');
   const [errors, setErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const trial = useTrial();
   const [saved, setSaved] = useState(false);
   // The quiz as last saved (or loaded): leaving with changes asks first.
   const [savedSnap, setSavedSnap] = useState(() => snapshot(title, questions, finalMessage));
@@ -294,7 +299,10 @@ export function QuizEditor({ initial }: { initial?: QuizDetail }) {
       // Opens the first thing to fix.
       const [, at, what] =
         parsed.error.issues.find((i) => typeof i.path[1] === 'number')?.path ?? [];
-      if (parsed.error.issues.some((i) => i.path[0] === 'title')) setStep('title');
+      if (parsed.error.issues.some((i) => i.path[0] === 'title')) {
+        setNameMissing(true);
+        nameField.current?.focus();
+      }
       if (typeof at === 'number') show(at, what === 'part' ? 'part' : 'question');
       setErrors(
         parsed.error.issues.map((i) => {
@@ -424,289 +432,313 @@ export function QuizEditor({ initial }: { initial?: QuizDetail }) {
       <h1 className="sr-only">{initial ? `עריכת חידון: ${title}` : 'חידון חדש'}</h1>
       <TopBar />
 
-      {step === 'title' ? (
-        <TitleStep
-          value={title}
-          isNew={!initial}
-          onChange={(v) => {
-            setTitle(v);
-            setSaved(false);
-          }}
-          onNext={() => setStep('questions')}
-        />
-      ) : (
-        <>
-          {locked && (
-            <p className="shrink-0 rounded-2xl bg-haze px-5 py-2 text-sm text-ink-soft">
-              החידון כבר הופעל, ולכן השאלות נעולות. אפשר לשנות חלקים ואת ההודעה שבסוף, או ליצור
-              עותק.
-            </p>
-          )}
-          {errors.length > 0 && (
-            <div className="shrink-0 overflow-y-auto lg:max-h-20">
-              <ErrorNote>
-                {errors.map((e, i) => (
-                  <span key={i} className="block text-sm">
-                    {e}
-                  </span>
-                ))}
-              </ErrorNote>
-            </div>
-          )}
+      {locked && (
+        <p className="shrink-0 rounded-2xl bg-haze px-5 py-2 text-sm text-ink-soft">
+          החידון כבר הופעל, ולכן השאלות נעולות. אפשר לשנות חלקים ואת ההודעה שבסוף, או ליצור עותק.
+        </p>
+      )}
+      {errors.length > 0 && (
+        <div className="shrink-0 overflow-y-auto lg:max-h-20">
+          <ErrorNote>
+            {errors.map((e, i) => (
+              <span key={i} className="block text-sm">
+                {e}
+              </span>
+            ))}
+          </ErrorNote>
+        </div>
+      )}
 
-          <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 lg:grid-cols-[230px_minmax(0,1fr)_210px] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[290px_minmax(0,1fr)_260px] xl:gap-10 2xl:grid-cols-[300px_minmax(0,1fr)_300px] 2xl:gap-16">
-            {/* The list: parts, questions, final message */}
-            <section aria-label="השאלות" className="flex min-h-0 flex-col gap-4">
-              <ol className="relative flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-0.5">
-                {questions.map((x, i) => {
-                  const on = view === 'question' && i === sel;
-                  const { Icon, badge, word, ink } = KIND[kindOf(x, i)];
-                  const look = x.part && PART_LOOK[x.part.theme];
-                  return (
-                    <li key={i} className="shrink-0">
-                      {x.part && look && (
-                        <button
-                          type="button"
-                          onClick={() => show(i, 'part')}
-                          aria-current={view === 'part' && i === sel ? 'true' : undefined}
-                          className={`mt-2 mb-1 flex h-9 w-full items-center gap-2 rounded-lg px-1.5 text-start text-sm transition ${view === 'part' && i === sel ? 'bg-white' : 'hover:bg-white/60'}`}
-                          style={{ color: look.text }}
-                        >
-                          <span
-                            aria-hidden="true"
-                            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-xs"
-                            style={{ background: look.color, color: look.ink }}
-                          >
-                            {look.emblem}
-                          </span>
-                          <span className="truncate font-bold" dir="auto">
-                            {x.part.title || 'חלק ללא שם'}
-                          </span>
-                          <span
-                            aria-hidden="true"
-                            className="h-px min-w-3 flex-1"
-                            style={{ background: look.color }}
-                          />
-                          <span className="sr-only">, עריכת החלק</span>
-                          <PencilIcon className="shrink-0 text-xs" />
-                        </button>
-                      )}
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 lg:grid-cols-[230px_minmax(0,1fr)_210px] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[290px_minmax(0,1fr)_260px] xl:gap-10 2xl:grid-cols-[300px_minmax(0,1fr)_300px] 2xl:gap-16">
+        {/* The list: parts, questions, final message */}
+        <section aria-labelledby="game-list" className="flex min-h-0 flex-col gap-3">
+          <div className="flex min-h-0 flex-1 flex-col gap-1.5 rounded-3xl bg-white p-3 shadow-[0_6px_28px_rgba(75,50,184,0.08)]">
+            <h2 id="game-list" className="font-display flex shrink-0 items-center gap-2 px-1.5">
+              <ListIcon className="text-lg text-violet" /> השאלות במשחק
+              <span className="ms-auto rounded-full bg-haze px-2.5 text-sm">
+                {questions.length}
+                <span className="sr-only"> שאלות</span>
+              </span>
+            </h2>
+            <ol className="relative flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-0.5">
+              {questions.map((x, i) => {
+                const on = view === 'question' && i === sel;
+                const { Icon, badge, word, ink } = KIND[kindOf(x, i)];
+                const look = x.part && PART_LOOK[x.part.theme];
+                return (
+                  <li key={i} className="shrink-0">
+                    {x.part && look && (
                       <button
                         type="button"
-                        onClick={() => show(i)}
-                        aria-current={on ? 'true' : undefined}
-                        className={`flex h-13 w-full items-center gap-3 rounded-xl px-2 text-start text-sm transition ${on ? 'bg-white font-medium shadow-[0_4px_16px_rgba(75,50,184,0.10)]' : 'text-ink-soft hover:bg-white/60'}`}
+                        onClick={() => show(i, 'part')}
+                        aria-current={view === 'part' && i === sel ? 'true' : undefined}
+                        className={`mt-2 mb-1 flex h-9 w-full items-center gap-2 rounded-lg px-1.5 text-start text-sm transition ${view === 'part' && i === sel ? 'bg-haze' : 'hover:bg-mist'}`}
+                        style={{ color: look.text }}
                       >
-                        <span className="w-4 shrink-0 text-center text-xs">{i + 1}</span>
                         <span
-                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-lg ${badge}`}
+                          aria-hidden="true"
+                          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-xs"
+                          style={{ background: look.color, color: look.ink }}
                         >
-                          <Icon />
+                          {look.emblem}
                         </span>
-                        <span className="flex min-w-0 flex-1 flex-col leading-snug">
-                          <span className="truncate" dir="auto">
-                            {x.text || 'שאלה חדשה'}
-                          </span>
-                          <span className={`text-xs font-bold ${ink}`}>{word}</span>
+                        <span className="truncate font-bold" dir="auto">
+                          {x.part.title || 'חלק ללא שם'}
                         </span>
+                        <span
+                          aria-hidden="true"
+                          className="h-px min-w-3 flex-1"
+                          style={{ background: look.color }}
+                        />
+                        <span className="sr-only">, עריכת החלק</span>
+                        <PencilIcon className="shrink-0 text-xs" />
                       </button>
-                    </li>
-                  );
-                })}
-              </ol>
-              {!locked && questions.length < 100 && (
-                <div
-                  role="group"
-                  aria-label="הוספה לחידון"
-                  className="grid shrink-0 grid-cols-2 gap-2"
-                >
-                  <Add
-                    Icon={KIND.quiz.Icon}
-                    badge={KIND.quiz.badge}
-                    onClick={() => addQuestion(false)}
-                  >
-                    שאלת חידון
-                  </Add>
-                  <Add
-                    Icon={KIND.poll.Icon}
-                    badge={KIND.poll.badge}
-                    onClick={() => addQuestion(true)}
-                  >
-                    שאלת סקר
-                  </Add>
-                  <Add Icon={LayersIcon} badge="bg-coral text-midnight" onClick={addPart}>
-                    חלק חדש
-                  </Add>
-                  <Add
-                    Icon={KIND.trial.Icon}
-                    badge={KIND.trial.badge}
-                    onClick={addTrial}
-                    disabled={hasTrial}
-                  >
-                    {hasTrial ? 'יש ניסיון' : 'שאלת ניסיון'}
-                  </Add>
-                </div>
-              )}
-              <button
-                type="button"
-                onClick={() => setView('end')}
-                aria-current={view === 'end' ? 'true' : undefined}
-                className={`flex min-h-13 shrink-0 items-center gap-3 rounded-xl px-2 text-start text-sm transition ${view === 'end' ? 'bg-white font-medium shadow-[0_4px_16px_rgba(75,50,184,0.10)]' : 'hover:bg-white/60'}`}
-              >
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-midnight text-lg text-white">
-                  <MessageIcon />
-                </span>
-                <span className="flex min-w-0 flex-1 flex-col leading-snug">
-                  הודעה בסוף המשחק
-                  <span className="truncate text-xs text-ink-soft" dir="auto">
-                    {finalMessage.trim() || 'מה יופיע במסך בסיום? לחצו לכתיבה'}
-                  </span>
-                </span>
-              </button>
-            </section>
-
-            <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-col gap-4 max-lg:order-first">
-              {/* The whole quiz: its name, to change in place, and saving it. */}
-              <div role="group" aria-label="החידון" className="flex shrink-0 flex-col gap-1">
-                <div className="flex items-baseline justify-between gap-3 px-1 text-xs">
-                  <label htmlFor="quiz-name" className="font-bold">
-                    שם החידון
-                  </label>
-                  <span role="status" className="relative text-ink-soft empty:hidden">
-                    {dirty ? (
-                      'יש שינויים שעוד לא נשמרו'
-                    ) : saved ? (
-                      <>
-                        <CheckBurst size={36} />
-                        <span className="sr-only">נשמר</span>
-                      </>
-                    ) : null}
-                  </span>
-                </div>
-                <div className="flex gap-2.5 max-sm:flex-wrap">
-                  <span className="relative min-w-0 flex-1 max-sm:basis-full">
-                    <input
-                      id="quiz-name"
-                      dir="auto"
-                      placeholder="איך קוראים לחידון?"
-                      maxLength={120}
-                      disabled={locked}
-                      value={title}
-                      onChange={(e) => {
-                        setTitle(e.target.value);
-                        setSaved(false);
-                      }}
-                      className="font-display h-11 w-full truncate rounded-xl border border-lilac-line bg-white ps-4 pe-10 text-lg transition outline-none focus:border-violet focus:ring-2 focus:ring-violet/20 disabled:bg-white/60"
-                    />
-                    {!locked && (
-                      <PencilIcon className="pointer-events-none absolute end-3.5 top-3.5 text-violet" />
                     )}
-                  </span>
-                  {(!locked || dirty) && (
                     <button
                       type="button"
-                      onClick={locked ? saveParts : save}
-                      disabled={busy}
-                      className={`${solid} bg-violet text-white shadow-[0_4px_0_#4B32B8] hover:brightness-110`}
+                      onClick={() => show(i)}
+                      aria-current={on ? 'true' : undefined}
+                      className={`flex h-13 w-full items-center gap-3 rounded-xl px-2 text-start text-sm transition ${on ? 'bg-haze font-medium' : 'text-ink-soft hover:bg-mist'}`}
                     >
-                      <CheckIcon className="text-lg" />
-                      {busy ? 'שומרים…' : locked ? 'שמירת השינויים' : 'שמירת החידון'}
+                      <span className="w-4 shrink-0 text-center text-xs">{i + 1}</span>
+                      <span
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-lg ${badge}`}
+                      >
+                        <Icon />
+                      </span>
+                      <span className="flex min-w-0 flex-1 flex-col leading-snug">
+                        <span className="truncate" dir="auto">
+                          {x.text || 'שאלה חדשה'}
+                        </span>
+                        <span className={`text-xs font-bold ${ink}`}>{word}</span>
+                      </span>
                     </button>
-                  )}
-                  {locked && (
-                    <button
-                      type="button"
-                      onClick={duplicate}
-                      disabled={busy}
-                      className={`${solid} bg-sun text-midnight hover:brightness-105`}
-                    >
-                      <CopyIcon /> עותק לעריכה
-                    </button>
-                  )}
-                  {initial && !locked && (
-                    <button
-                      type="button"
-                      onClick={remove}
-                      title="מחיקת החידון כולו"
-                      className={`${solid} relative bg-white !px-3 text-danger hover:bg-[#FFF1EE]`}
-                    >
-                      <TrashIcon className="text-lg" />
-                      <span className="lg:max-2xl:sr-only">מחיקת החידון</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* What is being edited. Its colour tells a poll or a trial question from a quiz one. */}
-              <section
-                aria-label="עריכה"
-                className={`my-auto min-h-0 w-full overflow-y-auto rounded-3xl px-4 py-2.5 shadow-[0_6px_28px_rgba(75,50,184,0.08)] sm:px-7 [@media(min-height:640px)]:py-6 ${view === 'question' ? KIND[kind].tint : 'bg-white'}`}
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+          {!locked && questions.length < 100 && (
+            <div
+              role="group"
+              aria-labelledby="add-to-game"
+              className="grid shrink-0 grid-cols-2 gap-2"
+            >
+              <h2
+                id="add-to-game"
+                className="font-display col-span-2 flex items-center gap-2 px-1.5"
               >
-                <div className="flex flex-col gap-3.5 [@media(min-height:640px)]:gap-5">
-                  {view === 'end' ? (
-                    <EndFields
-                      value={finalMessage}
-                      onChange={(v) => {
-                        setFinalMessage(v);
-                        setSaved(false);
-                      }}
-                    />
-                  ) : view === 'part' && q.part ? (
-                    <PartFields
-                      part={q.part}
-                      number={partNumber(sel)}
-                      first={sel + 1}
-                      onChange={(p) => setPartAt(sel, p)}
-                      onRemove={() => {
-                        setPartAt(sel, null);
-                        setView('question');
-                      }}
-                    />
-                  ) : (
-                    <QuestionFields
-                      draft={q}
-                      index={sel}
-                      count={questions.length}
-                      locked={locked}
-                      canUp={sel > (hasTrial ? 1 : 0)}
-                      canDown={sel < questions.length - 1}
-                      onChange={patch}
-                      onPoll={setPoll}
-                      onMove={(d) => move(sel, d)}
-                      onPart={q.part ? undefined : () => insertPart(sel)}
-                      onRemove={() => removeQuestion(sel)}
-                    />
-                  )}
-                </div>
-              </section>
+                <PlusIcon className="text-lg text-violet" /> הוספה למשחק
+              </h2>
+              <Add Icon={KIND.quiz.Icon} badge={KIND.quiz.badge} onClick={() => addQuestion(false)}>
+                שאלת חידון
+              </Add>
+              <Add Icon={KIND.poll.Icon} badge={KIND.poll.badge} onClick={() => addQuestion(true)}>
+                שאלת סקר
+              </Add>
+              <Add Icon={LayersIcon} badge="bg-coral text-midnight" onClick={addPart}>
+                חלק חדש
+              </Add>
+              <Add
+                Icon={KIND.trial.Icon}
+                badge={KIND.trial.badge}
+                onClick={addTrial}
+                disabled={hasTrial}
+              >
+                {hasTrial ? 'יש ניסיון' : 'שאלת ניסיון'}
+              </Add>
             </div>
+          )}
+          <button
+            type="button"
+            onClick={() => setView('end')}
+            aria-current={view === 'end' ? 'true' : undefined}
+            className={`flex min-h-13 shrink-0 items-center gap-3 rounded-xl px-2 text-start text-sm transition ${view === 'end' ? 'bg-white font-medium shadow-[0_4px_16px_rgba(75,50,184,0.10)]' : 'hover:bg-white/60'}`}
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-midnight text-lg text-white">
+              <MessageIcon />
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col leading-snug">
+              הודעה בסוף המשחק
+              <span className="truncate text-xs text-ink-soft" dir="auto">
+                {finalMessage.trim() || 'מה יופיע במסך בסיום? לחצו לכתיבה'}
+              </span>
+            </span>
+          </button>
+        </section>
 
-            {/* What the participants will see, and what they hear. */}
-            <aside aria-label="תצוגה מקדימה" className="flex min-h-0 flex-col gap-4">
-              <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto lg:[&>:first-child]:mt-auto lg:[&>:last-child]:mb-auto">
-                <section className="flex shrink-0 flex-col gap-3">
-                  <h2 className="flex items-center gap-2 text-sm font-medium">
-                    <EyeIcon className="text-lg text-violet" /> מה המשתתפים יראו
-                  </h2>
-                  <ScreenDemo demo={demo} />
-                </section>
-                {view === 'question' && (
-                  <section className="flex shrink-0 flex-col gap-1.5">
-                    <h2 className="flex items-center gap-2 text-sm font-medium">
-                      <PhoneIcon className="text-lg text-violet" /> מה הם ישמעו בטלפון
-                    </h2>
-                    {heard.map((line, i) => (
-                      <p key={i} className="text-xs leading-relaxed text-ink-soft">
-                        {line}
-                      </p>
-                    ))}
-                  </section>
+        <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-col gap-4 max-lg:order-first">
+          {/* The whole quiz: its name, to change in place, and saving it. */}
+          <div role="group" aria-label="החידון" className="flex shrink-0 flex-col gap-1">
+            <div className="flex items-baseline justify-between gap-3 px-1 text-xs">
+              <label htmlFor="quiz-name" className="font-bold">
+                שם החידון
+              </label>
+              <span role="status" className="relative text-ink-soft empty:hidden">
+                {dirty ? (
+                  'יש שינויים שעוד לא נשמרו'
+                ) : saved ? (
+                  <>
+                    <CheckBurst size={36} />
+                    <span className="sr-only">נשמר</span>
+                  </>
+                ) : null}
+              </span>
+            </div>
+            <div className="flex gap-2.5 max-sm:flex-wrap">
+              <div className="flex min-w-0 flex-1 items-center gap-1 max-sm:basis-full">
+                <input
+                  ref={nameField}
+                  id="quiz-name"
+                  autoFocus={!initial}
+                  aria-invalid={nameMissing || undefined}
+                  dir={title ? 'auto' : 'rtl'}
+                  placeholder="איך קוראים לחידון?"
+                  maxLength={120}
+                  disabled={locked}
+                  value={title}
+                  onChange={(e) => {
+                    setTitle(e.target.value);
+                    setNameMissing(false);
+                    setSaved(false);
+                  }}
+                  className={`font-display h-11 min-w-0 flex-1 truncate rounded-xl border bg-white px-4 text-start text-lg ${nameMissing ? 'border-danger' : 'border-lilac-line'}`}
+                />
+                {/* Beside the text and never over it, whichever way the name is written. */}
+                {!locked && (
+                  <button
+                    type="button"
+                    aria-label="שינוי השם"
+                    title="שינוי השם"
+                    onClick={() => nameField.current?.select()}
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-lg text-violet hover:bg-white"
+                  >
+                    <PencilIcon />
+                  </button>
                 )}
               </div>
-            </aside>
+              {(!locked || dirty) && (
+                <button
+                  type="button"
+                  onClick={locked ? saveParts : save}
+                  disabled={busy}
+                  className={`${solid} bg-violet text-white shadow-[0_4px_0_#4B32B8] hover:brightness-110`}
+                >
+                  <CheckIcon className="text-lg" />
+                  {busy ? 'שומרים…' : locked ? 'שמירת השינויים' : 'שמירת החידון'}
+                </button>
+              )}
+              {locked && (
+                <button
+                  type="button"
+                  onClick={duplicate}
+                  disabled={busy}
+                  className={`${solid} bg-sun text-midnight hover:brightness-105`}
+                >
+                  <CopyIcon /> עותק לעריכה
+                </button>
+              )}
+              {initial && !locked && (
+                <button
+                  type="button"
+                  onClick={remove}
+                  title="מחיקת החידון כולו"
+                  className={`${solid} relative bg-white !px-3 text-danger hover:bg-[#FFF1EE]`}
+                >
+                  <TrashIcon className="text-lg" />
+                  <span className="lg:max-2xl:sr-only">מחיקת החידון</span>
+                </button>
+              )}
+            </div>
           </div>
-        </>
-      )}
+
+          {/* What is being edited. Its colour tells a poll or a trial question from a quiz one. */}
+          <section
+            aria-label="עריכה"
+            className={`my-auto min-h-0 w-full overflow-y-auto rounded-3xl px-4 py-2.5 shadow-[0_6px_28px_rgba(75,50,184,0.08)] sm:px-7 [@media(min-height:640px)]:py-6 ${view === 'question' ? KIND[kind].tint : 'bg-white'}`}
+          >
+            <div className="flex flex-col gap-3.5 [@media(min-height:640px)]:gap-5">
+              {view === 'end' ? (
+                <EndFields
+                  value={finalMessage}
+                  onChange={(v) => {
+                    setFinalMessage(v);
+                    setSaved(false);
+                  }}
+                />
+              ) : view === 'part' && q.part ? (
+                <PartFields
+                  part={q.part}
+                  number={partNumber(sel)}
+                  first={sel + 1}
+                  onChange={(p) => setPartAt(sel, p)}
+                  onRemove={() => {
+                    setPartAt(sel, null);
+                    setView('question');
+                  }}
+                />
+              ) : (
+                <QuestionFields
+                  draft={q}
+                  index={sel}
+                  count={questions.length}
+                  locked={locked}
+                  canUp={sel > (hasTrial ? 1 : 0)}
+                  canDown={sel < questions.length - 1}
+                  onChange={patch}
+                  onPoll={setPoll}
+                  onMove={(d) => move(sel, d)}
+                  onPart={q.part ? undefined : () => insertPart(sel)}
+                  onRemove={() => removeQuestion(sel)}
+                />
+              )}
+            </div>
+          </section>
+        </div>
+
+        {/* What the participants will see, and what they hear. */}
+        <aside aria-label="תצוגה מקדימה" className="flex min-h-0 flex-col gap-4">
+          <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto lg:[&>:first-child]:mt-auto lg:[&>:last-child]:mb-auto">
+            <section className="flex shrink-0 flex-col gap-3">
+              <h2 className="flex items-center gap-2 text-sm font-medium">
+                <EyeIcon className="text-lg text-violet" /> מה המשתתפים יראו
+              </h2>
+              <ScreenDemo demo={demo} />
+            </section>
+            {view === 'question' && (
+              <section className="flex shrink-0 flex-col gap-1.5">
+                <h2 className="flex items-center gap-2 text-sm font-medium">
+                  <PhoneIcon className="text-lg text-violet" /> מה הם ישמעו בטלפון
+                </h2>
+                {heard.map((line, i) => (
+                  <p key={i} className="text-xs leading-relaxed text-ink-soft">
+                    {line}
+                  </p>
+                ))}
+              </section>
+            )}
+          </div>
+          {/* Trying the saved quiz for real, until the admin approves it. */}
+          {(!initial || initial.canTry) && (
+            <button
+              type="button"
+              disabled={!initial || dirty || busy || trial.busy}
+              onClick={() => initial && void trial.start(initial.id)}
+              className="flex shrink-0 items-center gap-3 rounded-2xl border-2 border-violet bg-white p-3 text-start transition enabled:hover:bg-haze disabled:border-lilac-line disabled:text-ink-soft"
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sun text-xl text-midnight">
+                <FlaskIcon />
+              </span>
+              <span className="flex min-w-0 flex-col leading-snug">
+                <span className="font-display">{trial.busy ? 'פותחים…' : 'הפעלת משחק ניסיון'}</span>
+                <span className="text-xs text-ink-soft">
+                  {!initial || dirty ? 'שמרו את החידון, ואז אפשר לנסות' : TRIAL_LINE}
+                </span>
+              </span>
+            </button>
+          )}
+        </aside>
+      </div>
     </div>
   );
 }

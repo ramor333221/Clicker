@@ -12,6 +12,7 @@ import { DeleteGameButton } from '@/components/DeleteGame';
 import { Leaderboard } from '@/components/Leaderboard';
 import { useScreenSounds } from '@/components/ScreenFx';
 import { TopBar } from '@/components/TopBar';
+import { TrialButton, TrialNotice } from '@/components/Trial';
 import { ButtonLink, Card, ErrorNote, Spinner } from '@/components/ui';
 import { formatPin } from '@/lib/config';
 import { useDialNumber } from '@/lib/public-info';
@@ -24,7 +25,7 @@ import { useGame } from '@/lib/use-game';
 export default function GameControlPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { game, error, connected, msLeft, act, reload, busy } = useGame(id);
+  const { game, error, connected, msLeft, trialLeft, act, reload, busy } = useGame(id);
   const dial = useDialNumber();
   // The game's sounds play here, on the host's computer (connected to the room's speakers).
   useScreenSounds(game, msLeft);
@@ -57,7 +58,8 @@ export default function GameControlPage() {
         }
       >
         {/* How to join the game. */}
-        <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
+        <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-1">
+          {trialLeft !== null && <TrialNotice game={game} left={trialLeft} />}
           {!ended && (
             <p className="flex flex-wrap items-center gap-x-5 leading-tight">
               {dial && (
@@ -82,9 +84,11 @@ export default function GameControlPage() {
           )}
           <span className="flex items-center gap-1.5 text-sm text-ink-soft">
             <span className={`h-2 w-2 rounded-full ${connected ? 'bg-mint' : 'bg-coral'}`} />
-            {connected ? 'מחובר' : 'מתחבר…'}
+            <span className={trialLeft !== null && connected ? 'max-2xl:sr-only' : ''}>
+              {connected ? 'מחובר' : 'מתחבר…'}
+            </span>
           </span>
-          {!ended && playable && approvalLabel(game) && (
+          {!ended && playable && !game.trialUntil && approvalLabel(game) && (
             <span className="hidden text-sm text-ink-soft 2xl:inline">{approvalLabel(game)}</span>
           )}
         </div>
@@ -118,16 +122,33 @@ export default function GameControlPage() {
               <div className="w-full">
                 <GameTitle game={game} />
               </div>
-              <p className="font-display text-3xl">המשחק הסתיים</p>
+              <p className="font-display text-3xl">
+                {game.trialUntil ? 'משחק הניסיון הסתיים' : 'המשחק הסתיים'}
+              </p>
               <p className="text-ink-soft">{game.participants} משתתפים</p>
               {mode === 'QUIZ' && game.leaderboard.length > 0 && (
                 <div className="w-full max-w-sm text-right">
                   <Leaderboard rows={game.leaderboard} limit={3} playable />
                 </div>
               )}
-              <ButtonLink href={`/history/${game.id}`} tone="primary" big>
-                לתוצאות המלאות
-              </ButtonLink>
+              {game.trialUntil ? (
+                <>
+                  <p className="text-sm text-ink-soft">התוצאות של משחק ניסיון נשמרות 24 שעות</p>
+                  <div className="flex flex-wrap justify-center gap-3">
+                    <TrialButton quizId={game.quizId}>עוד משחק ניסיון</TrialButton>
+                    <ButtonLink href={`/history/${game.id}`} tone="primary">
+                      לתוצאות
+                    </ButtonLink>
+                    <ButtonLink href={`/quizzes/${game.quizId}`} tone="ghost">
+                      חזרה לחידון
+                    </ButtonLink>
+                  </div>
+                </>
+              ) : (
+                <ButtonLink href={`/history/${game.id}`} tone="primary" big>
+                  לתוצאות המלאות
+                </ButtonLink>
+              )}
             </Card>
           ) : (
             <Controls game={game} playable={playable} busy={busy} act={act} reload={reload} />

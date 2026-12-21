@@ -23,8 +23,8 @@ export class HostClient {
     return this.send('POST', '/api/quizzes', quiz);
   }
 
-  startGame(quizId: string): Promise<{ id: string; pin: string; version: number }> {
-    return this.send('POST', '/api/games', { quizId });
+  startGame(quizId: string, trial = false): Promise<{ id: string; pin: string; version: number }> {
+    return this.send('POST', '/api/games', { quizId, trial });
   }
 
   act(

@@ -22,7 +22,8 @@ export default function HistoryPage() {
       <div>
         <h1 className="font-display text-4xl">היסטוריה</h1>
         <p className="mt-1 text-ink-soft">
-          כל המשחקים שהופעלו, והתוצאות שלהם. משחק נמחק לבד 30 יום אחרי שהסתיים.
+          כל המשחקים שהופעלו, והתוצאות שלהם. משחק נמחק לבד 30 יום אחרי שהסתיים, ומשחק ניסיון אחרי 24
+          שעות.
         </p>
       </div>
       {error && <ErrorNote>{error}</ErrorNote>}
@@ -43,6 +44,9 @@ export default function HistoryPage() {
                     <span className="font-display text-lg">{g.title}</span>
                     {g.owner && <span className="text-sm text-ink-soft">{g.owner}</span>}
                   </span>
+                  {g.trialUntil && (
+                    <span className="rounded-full bg-sun/60 px-3 py-0.5 text-sm">משחק ניסיון</span>
+                  )}
                   <ModePill mode={g.mode} />
                   <span className="text-sm text-ink-soft">{g.participants} משתתפים</span>
                   <span className="text-sm text-ink-soft">{fmt.format(new Date(g.createdAt))}</span>

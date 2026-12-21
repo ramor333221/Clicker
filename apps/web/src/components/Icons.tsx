@@ -83,6 +83,13 @@ export const SoundIcon = ({ off, ...p }: SVGProps<SVGSVGElement> & { off?: boole
   </Icon>
 );
 
+/** A trial game. */
+export const FlaskIcon = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}>
+    <path d="M9 3h6M10 3v6.5L4.6 18.4A1.8 1.8 0 0 0 6.2 21h11.6a1.8 1.8 0 0 0 1.6-2.6L14 9.5V3M7.5 15h9" />
+  </Icon>
+);
+
 export const TrashIcon = (p: SVGProps<SVGSVGElement>) => (
   <Icon {...p}>
     <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6" />

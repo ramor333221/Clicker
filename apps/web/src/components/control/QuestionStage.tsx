@@ -48,14 +48,12 @@ export function QuestionStage({ game, msLeft }: { game: GameSnapshot; msLeft: nu
             {q.text}
           </h2>
         </div>
-        {msLeft !== null && msLeft > 0 ? (
+        {msLeft !== null && msLeft > 0 && (
           <div
             className={`shrink-0 rounded-full bg-midnight p-1.5 ${game.status === 'PAUSED' ? 'opacity-50' : ''}`}
           >
             <Countdown msLeft={msLeft} totalSec={q.timeLimitSec} size={52} />
           </div>
-        ) : (
-          <span className="shrink-0 rounded-full bg-mist-2 px-4 py-2 text-sm">השאלה סגורה</span>
         )}
       </div>
 

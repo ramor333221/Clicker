@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Button, ButtonLink, Card, ErrorNote, ModePill, Spinner } from '@/components/ui';
 import { approvalLabel } from '@/components/Approval';
+import { TrialButton } from '@/components/Trial';
 import { TrashIcon } from '@/components/Icons';
 import { api, ApiError } from '@/lib/api';
 import { formatPin } from '@/lib/config';
@@ -150,6 +151,7 @@ export default function QuizzesPage() {
                 {starting === q.id ? 'פותחים…' : '▶ הפעלה'}
                 <span className="sr-only"> של {q.title}</span>
               </Button>
+              {q.canTry && <TrialButton quizId={q.id} of={q.title} />}
               <ButtonLink href={`/quizzes/${q.id}`} tone="ghost">
                 {q.gameCount > 0 ? 'צפייה' : 'עריכה'}
                 <span className="sr-only"> של {q.title}</span>

@@ -44,7 +44,7 @@ export class GameController {
 
   @Post()
   async start(@CurrentHost() host: Actor, @Body(new ZodPipe(StartGameSchema)) body: StartGame) {
-    const s = await this.games.startGame(host, body.quizId);
+    const s = await this.games.startGame(host, body.quizId, body.trial);
     return { id: s.id, pin: pinToShow(s, new Date()), version: s.version };
   }
 
