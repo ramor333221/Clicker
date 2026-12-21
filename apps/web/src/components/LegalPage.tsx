@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Blobs } from '@/components/Blobs';
+import { BackToMain } from '@/components/BackToMain';
 import { Logo } from '@/components/Logo';
 import { OwnerFooter } from '@/components/OwnerFooter';
 import { EMAIL, PHONE } from '@/lib/business';
@@ -21,10 +22,11 @@ export function LegalPage({
   return (
     <div className="flex min-h-screen flex-col gap-6 px-4 py-6 sm:px-6">
       <Blobs />
-      <header className="mx-auto w-full max-w-3xl">
+      <header className="mx-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-3">
         <Link href="/about" aria-label="Clicker, לדף האודות" className="inline-block">
           <Logo />
         </Link>
+        <BackToMain />
       </header>
       <main
         id="main"

@@ -140,6 +140,53 @@ describe('trial games', () => {
     expect((await bob.state(b.id)).status).toBe('LOBBY');
   });
 
+  it('starts with the question order and screen language of the waiting game', async () => {
+    type Order = { questions: { id: string }[] };
+    const order = async (id: string) =>
+      (await bob.request<Order>('GET', `/api/games/${id}/order`)).questions.map((q) => q.id);
+    const real = await bob.startGame(quizId);
+    const turned = (await order(real.id)).reverse();
+    await bob.request('PUT', `/api/games/${real.id}/order`, { order: turned });
+    await bob.request('PUT', `/api/games/${real.id}/language`, { lang: 'en' });
+
+    const g = await bob.startGame(quizId, true);
+    expect(await order(g.id)).toEqual(turned);
+    expect(await bob.state(g.id)).toMatchObject({ screenLang: 'en' });
+
+    // Without a waiting game, the next trial goes on from the last one.
+    await s.prisma.gameSession.delete({ where: { id: real.id } });
+    const again = await bob.startGame(quizId, true);
+    expect(await order(again.id)).toEqual(turned);
+  });
+
+  it('has every action of a real game', async () => {
+    const g = await bob.startGame(quizId, true);
+    await join(g.pin, '0508888888');
+    let { version } = g;
+    const act = async (action: 'OPEN_NEXT' | 'PAUSE' | 'RESUME' | 'CLOSE' | 'VOID' | 'END') => {
+      const r = await bob.act(g.id, { action, version });
+      version = r.version;
+      return r.status;
+    };
+    expect(await act('OPEN_NEXT')).toBe('QUESTION_OPEN');
+    expect(await act('PAUSE')).toBe('PAUSED');
+    expect(await act('RESUME')).toBe('QUESTION_OPEN');
+    expect(await act('CLOSE')).toBe('QUESTION_CLOSED');
+    const q = (await bob.state(g.id)).question!;
+    const put = (path: string, body: object) =>
+      status(bob.request('PUT', `/api/games/${g.id}/${path}`, body));
+    expect(await put(`questions/${q.id}/correct`, { option: 1 })).toBe(200);
+    expect(await put('board', { board: 'TOP10' })).toBe(200);
+    expect(await put('language', { lang: 'en' })).toBe(200);
+    await act('VOID');
+    const open = await bob.act(g.id, { action: 'OPEN_AT', version, position: 2 });
+    expect(open.status).toBe('QUESTION_OPEN');
+    version = open.version;
+    expect(await act('END')).toBe('ENDED');
+    expect(await status(bob.request('GET', `/api/games/${g.id}/results`))).toBe(200);
+    expect(await status(bob.request('GET', `/api/games/${g.id}/integrity`))).toBe(200);
+  });
+
   it('is offered until the admin approves the quiz', async () => {
     const real = await bob.startGame(quizId);
     expect((await quizNow()).canTry).toBe(true);

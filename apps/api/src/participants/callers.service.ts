@@ -418,8 +418,8 @@ function seenBy(actor: Actor) {
 }
 
 /**
- * Callers who really called into an approved game of this host (a trial was approved by no one). Being put into a game by hand
- * does not count: any host can do that with any number.
+ * Callers who really called into an approved game of this host (a trial was approved by no one).
+ * Being put into a game by hand does not count: any host can do that with any number.
  */
 function calledInto(actor: Actor) {
   const session = {

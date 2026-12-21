@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Blobs } from '@/components/Blobs';
+import { BackToMain } from '@/components/BackToMain';
 import { Logo } from '@/components/Logo';
 import { OwnerFooter } from '@/components/OwnerFooter';
 import { StatementContact } from '@/components/StatementContact';
@@ -16,6 +17,7 @@ export default function AccessibilityPage() {
         <Link href="/quizzes" aria-label="Clicker, לדף הבית">
           <Logo />
         </Link>
+        <BackToMain />
       </header>
       <main
         id="main"

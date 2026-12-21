@@ -1,14 +1,17 @@
 'use client';
 
 import { useParams, useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
 import { ApprovalNotice, approvalLabel, isPlayable } from '@/components/Approval';
 import { Controls } from '@/components/control/Controls';
 import { GameTitle } from '@/components/control/GameTitle';
+import { GuidePanel } from '@/components/control/GuidePanel';
 import { PlayersPanel } from '@/components/control/PlayersPanel';
 import { QuestionStage } from '@/components/control/QuestionStage';
 import { ScreenPanel } from '@/components/control/ScreenPanel';
 import { WaitingRoom } from '@/components/control/WaitingRoom';
 import { DeleteGameButton } from '@/components/DeleteGame';
+import { ask } from '@/components/Dialog';
 import { Leaderboard } from '@/components/Leaderboard';
 import { useScreenSounds } from '@/components/ScreenFx';
 import { TopBar } from '@/components/TopBar';
@@ -29,6 +32,25 @@ export default function GameControlPage() {
   const dial = useDialNumber();
   // The game's sounds play here, on the host's computer (connected to the room's speakers).
   useScreenSounds(game, msLeft);
+
+  const [explain, setExplain] = useState(false);
+  const guide = { open: explain, toggle: () => setExplain((o) => !o) };
+
+  // A trial is for learning: when one starts, it says that there are explanations.
+  const told = useRef('');
+  const starting = game?.trialUntil && game.status === 'LOBBY' ? game.id : null;
+  useEffect(() => {
+    if (!starting || told.current === starting) return;
+    told.current = starting;
+    void ask({
+      title: 'יש הסברים לכל שלב',
+      message:
+        'זה משחק ניסיון, כדי ללמוד איך מפעילים. ההסברים יופיעו ליד המשחק: מה עושים עכשיו, ומה עושה כל כפתור. אפשר לפתוח ולסגור אותם בכפתור הצהוב "הסברים".',
+      confirmText: 'להצגת ההסברים',
+      cancelText: 'בלי הסברים',
+      tone: 'info',
+    }).then((yes) => yes && setExplain(true));
+  }, [starting]);
 
   if (!game) {
     return (
@@ -102,7 +124,7 @@ export default function GameControlPage() {
         <div className="flex min-h-0 min-w-0 flex-col justify-center gap-5 [@media(min-height:720px)]:gap-8">
           {lobby && (
             <Card className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col gap-3 sm:!p-5">
-              <GameTitle game={game} />
+              <GameTitle game={game} guide={guide} />
               <WaitingRoom game={game} open={playable} />
             </Card>
           )}
@@ -113,14 +135,14 @@ export default function GameControlPage() {
               aria-label="השאלה הנוכחית"
               className={`mx-auto flex min-h-0 w-full max-w-3xl flex-col gap-2 overflow-y-auto rounded-3xl bg-white px-4 py-3 shadow-[0_6px_28px_rgba(75,50,184,0.08)] [@media(min-height:640px)]:gap-4 [@media(min-height:640px)]:p-6 [&>*]:shrink-0 ${survey ? 'ring-2 ring-mint' : ''}`}
             >
-              <GameTitle game={game} />
+              <GameTitle game={game} guide={guide} />
               <QuestionStage game={game} msLeft={msLeft} />
             </div>
           )}
           {ended ? (
             <Card className="mx-auto flex w-full max-w-xl flex-col items-center gap-4 text-center">
               <div className="w-full">
-                <GameTitle game={game} />
+                <GameTitle game={game} guide={guide} />
               </div>
               <p className="font-display text-3xl">
                 {game.trialUntil ? 'משחק הניסיון הסתיים' : 'המשחק הסתיים'}
@@ -156,21 +178,27 @@ export default function GameControlPage() {
         </div>
 
         <div className="flex min-h-0 min-w-0 flex-col gap-4">
-          <ScreenPanel
-            game={game}
-            allowed={playable || (ended && game.approval === 'APPROVED')}
-            tall={lobby || (ended && mode !== 'QUIZ')}
-          />
-          {!lobby && (
-            <PlayersPanel
-              gameId={game.id}
-              quiz={mode === 'QUIZ'}
-              live={!ended}
-              graded={mode === 'QUIZ' && !survey}
-              leaderboard={game.leaderboard}
-              players={game.players ?? []}
-            />
+          {explain && (
+            <GuidePanel game={game} playable={playable} onClose={() => setExplain(false)} />
           )}
+          {/* Hidden, not removed, so a chosen tab or an open form is still there afterwards. */}
+          <div className={explain ? 'hidden' : 'contents'}>
+            <ScreenPanel
+              game={game}
+              allowed={playable || (ended && game.approval === 'APPROVED')}
+              tall={lobby || (ended && mode !== 'QUIZ')}
+            />
+            {!lobby && (
+              <PlayersPanel
+                gameId={game.id}
+                quiz={mode === 'QUIZ'}
+                live={!ended}
+                graded={mode === 'QUIZ' && !survey}
+                leaderboard={game.leaderboard}
+                players={game.players ?? []}
+              />
+            )}
+          </div>
         </div>
       </div>
     </div>

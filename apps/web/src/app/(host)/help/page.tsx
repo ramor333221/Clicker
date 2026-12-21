@@ -1,263 +1,238 @@
 import Link from 'next/link';
+import type { ReactNode } from 'react';
+import { ExplainedList } from '@/components/Explained';
+import { BUTTON_GROUPS, EDITOR_ITEMS } from '@/lib/guide';
 import { KEY_COLORS } from '@/lib/config';
 
-/** Short, visual instructions for hosts: the four steps, the question types, and the options. */
+const PARTS = [
+  { id: 'start', name: 'מתחילים: 5 צעדים' },
+  { id: 'flow', name: 'מה קורה במשחק' },
+  { id: 'make', name: 'מה אפשר לשים בחידון' },
+  { id: 'buttons', name: 'מה עושה כל כפתור' },
+  { id: 'problems', name: 'משהו לא עובד?' },
+];
+
+/** Instructions for hosts: what the system is, what to do in order, every option, and problems. */
 export default function HelpPage() {
   return (
-    <div className="flex flex-col gap-10">
-      <div>
+    <div className="flex flex-col gap-12">
+      <div className="flex flex-col gap-4">
         <h1 className="font-display text-4xl">איך זה עובד</h1>
-        <p className="mt-1 text-ink-soft">ארבעה צעדים, ומשחק רץ.</p>
+        <p className="max-w-3xl text-lg leading-relaxed">
+          אתם כותבים שאלות ומקרינים אותן על מסך. המשתתפים מתקשרים מכל טלפון, עונים במקשים, והתוצאות
+          מופיעות על המסך מיד.
+        </p>
+        <nav aria-label="נושאים בדף" className="flex flex-wrap gap-2">
+          {PARTS.map((p) => (
+            <a
+              key={p.id}
+              href={`#${p.id}`}
+              className="inline-flex min-h-11 items-center rounded-full bg-white px-5 text-violet shadow-[0_3px_12px_rgba(75,50,184,0.08)] transition hover:bg-haze"
+            >
+              {p.name}
+            </a>
+          ))}
+        </nav>
       </div>
 
-      {/* The four steps */}
-      <ol className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {STEPS.map((s, i) => (
-          <li
-            key={s.title}
-            className="animate-rise-in relative flex flex-col items-center gap-3 rounded-[32px] bg-white p-6 text-center shadow-[0_6px_24px_rgba(75,50,184,0.08)]"
-            style={{ animationDelay: `${i * 0.1}s` }}
-          >
-            <span
-              className="font-display absolute top-4 right-4 flex h-8 w-8 items-center justify-center rounded-full text-sm text-midnight"
-              style={{ background: KEY_COLORS[i] }}
-            >
-              {i + 1}
-            </span>
-            <span className="text-5xl" aria-hidden="true">
-              {s.icon}
-            </span>
-            <h2 className="font-display text-xl">{s.title}</h2>
-            <p className="text-sm text-ink-soft">{s.text}</p>
-          </li>
-        ))}
-      </ol>
-
-      {/* Question types */}
-      <section className="flex flex-col gap-4">
-        <h2 className="font-display text-2xl">שלושה סוגי שאלות</h2>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <TypeCard
-            tag="חידון"
-            tagClass="bg-sun"
-            title="שאלה עם תשובה נכונה"
-            text="מי שעונה נכון מקבל נקודות; מהר יותר = יותר נקודות."
-          >
-            <MiniTiles correct={2} />
-          </TypeCard>
-          <TypeCard
-            tag="📊 סקר"
-            tagClass="bg-mint"
-            title="אין תשובה נכונה"
-            text="רק מה שהקהל חושב. בלי נקודות; התוצאות בעמודות."
-          >
-            <MiniColumns />
-          </TypeCard>
-          <TypeCard
-            tag="ניסיון"
-            tagClass="bg-sun/50"
-            title="שאלת חימום"
-            text="רק כשאלה ראשונה, כדי שכולם יתרגלו. לא נכנסת לניקוד."
-          >
-            <MiniTiles correct={1} muted />
-          </TypeCard>
-        </div>
-      </section>
-
-      {/* What the caller hears */}
-      <section className="grid grid-cols-1 items-center gap-6 rounded-[36px] bg-midnight p-6 sm:p-8 text-white md:grid-cols-[1fr_auto]">
-        <div>
-          <h2 className="font-display text-2xl">מה שומע המתקשר</h2>
-          <p className="mt-1 text-lilac-soft">
-            קצר ופשוט: השאלה והתשובות על המסך, בטלפון רק מקישים. לא אומרים בטלפון אם צדקו.
-          </p>
-        </div>
-        <ol className="flex flex-col gap-2">
-          {HEARS.map((h, i) => (
-            <li
-              key={h}
-              className="animate-rise-in flex items-center gap-3"
-              style={{ animationDelay: `${0.2 + i * 0.15}s` }}
-            >
-              <span className="text-lg" aria-hidden="true">
-                {i === 3 ? '⌨️' : '🔊'}
+      <Part id="start">
+        <ol className="flex flex-col gap-3">
+          {STEPS.map((s, i) => (
+            <li key={s.title} className="flex items-start gap-4 rounded-3xl bg-white p-5">
+              <span
+                className="font-display flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-midnight"
+                style={{ background: KEY_COLORS[i % 4] }}
+              >
+                {i + 1}
               </span>
-              <span className="rounded-2xl rounded-tr-sm bg-white/12 px-4 py-2">{h}</span>
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <h3 className="font-display text-xl">{s.title}</h3>
+                <ul className="flex list-disc flex-col gap-1 ps-5 leading-relaxed">
+                  {s.how.map((x) => (
+                    <li key={x}>{x}</li>
+                  ))}
+                </ul>
+              </div>
             </li>
           ))}
         </ol>
-      </section>
+      </Part>
 
-      {/* The options */}
-      <section className="flex flex-col gap-4">
-        <h2 className="font-display text-2xl">כל האפשרויות</h2>
-        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {OPTIONS.map((o) => (
-            <li
-              key={o.title}
-              className="flex items-start gap-4 rounded-[28px] bg-white p-5 shadow-[0_4px_16px_rgba(75,50,184,0.06)]"
-            >
-              <span
-                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-mist text-2xl"
-                aria-hidden="true"
-              >
-                {o.icon}
-              </span>
-              <span>
-                <span className="font-medium">{o.title}</span>
-                <span className="block text-sm text-ink-soft">{o.text}</span>
-                <span className="mt-1 block text-xs text-violet">{o.where}</span>
-              </span>
+      <Part id="flow" note="בכל שלב יש כפתור אחד גדול שמקדם את המשחק. זה הסדר:">
+        <ol className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {FLOW.map((f, i) => (
+            <li key={f.title} className="flex flex-col gap-3 rounded-3xl bg-white p-5">
+              <h3 className="font-display text-xl">
+                <span className="text-violet">{i + 1}.</span> {f.title}
+              </h3>
+              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 leading-snug">
+                <dt className="font-bold">אתם</dt>
+                <dd>{f.you}</dd>
+                <dt className="font-bold">במסך</dt>
+                <dd>{f.screen}</dd>
+                <dt className="font-bold">בטלפון</dt>
+                <dd>{f.phone}</dd>
+              </dl>
             </li>
           ))}
-        </ul>
-      </section>
+        </ol>
+        <p className="rounded-2xl bg-haze px-5 py-3 leading-relaxed">
+          השאלות והתשובות מופיעות רק על המסך, והטלפון לא מקריא אותן. הטלפון גם לא אומר אם התשובה
+          נכונה: את זה רואים במסך.
+        </p>
+      </Part>
+
+      <Part id="make" note="אלה הכפתורים בדף עריכת החידון.">
+        <div className="rounded-3xl bg-white p-6">
+          <ExplainedList items={EDITOR_ITEMS} wide />
+        </div>
+      </Part>
+
+      <Part
+        id="buttons"
+        note='אלה הכפתורים בדף המשחק. בזמן משחק אפשר לראות את אותם הסברים בכפתור "הסברים", ליד שם החידון.'
+      >
+        {BUTTON_GROUPS.map((g) => (
+          <div key={g.title} className="flex flex-col gap-4 rounded-3xl bg-white p-6">
+            <h3 className="font-display text-xl">{g.title}</h3>
+            <ExplainedList items={g.items} wide />
+          </div>
+        ))}
+      </Part>
+
+      <Part id="problems">
+        <dl className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {PROBLEMS.map((p) => (
+            <div key={p.q} className="flex flex-col gap-1.5 rounded-3xl bg-white p-5">
+              <dt className="font-bold">{p.q}</dt>
+              <dd className="leading-relaxed">{p.a}</dd>
+            </div>
+          ))}
+        </dl>
+      </Part>
 
       <div className="flex justify-center">
         <Link
           href="/quizzes/new"
           className="font-display rounded-full bg-violet px-8 py-4 text-xl text-white shadow-[0_6px_0_#4B32B8] transition hover:bg-violet-deep"
         >
-          + ליצירת חידון ראשון
+          + ליצירת חידון
         </Link>
       </div>
     </div>
   );
 }
 
+function Part({ id, note, children }: { id: string; note?: string; children: ReactNode }) {
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-4">
+      <div>
+        <h2 id={id} className="font-display scroll-mt-6 text-3xl">
+          {PARTS.find((p) => p.id === id)?.name}
+        </h2>
+        {note && <p className="mt-1 text-ink-soft">{note}</p>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
 const STEPS = [
-  { icon: '✏️', title: 'יוצרים', text: 'חידון או סקר: שאלה, 2–4 תשובות, וזמן לכל שאלה.' },
-  { icon: '▶️', title: 'מפעילים', text: '"הפעלה" פותח משחק עם קוד בן 6 ספרות.' },
-  { icon: '🖥️', title: 'מקרינים', text: '"הצגת המסך למשתתפים" על המקרן. קליק כפול = מסך מלא.' },
-  { icon: '☎️', title: 'מתקשרים', text: 'הקהל מחייג, מקיש את הקוד, ועונה במקשים 1–4.' },
-];
-
-const HEARS = [
-  'ברוכים הבאים לקליקר',
-  'מספר הטלפון והתשובות נשמרים',
-  'הקישו את קוד המשחק',
-  'הקישו את תשובתכם',
-  'תשובתכם התקבלה',
-];
-
-const OPTIONS = [
   {
-    icon: '🧪',
-    title: 'משחק ניסיון',
-    text: 'לבדוק את החידון בלי לחכות לאישור: 5 דקות, עד 2 שחקנים. התוצאות נשמרות 24 שעות.',
-    where: 'בעריכת החידון, ברשימת החידונים ובמשחק שממתין לאישור',
+    title: 'כותבים חידון',
+    how: [
+      'בדף "החידונים שלי" לוחצים על "+ חידון חדש".',
+      'נותנים שם, כותבים שאלה ו־2 עד 4 תשובות, ומסמנים את הנכונה.',
+      'מוסיפים עוד שאלות מצד ימין, ולוחצים על "שמירת החידון".',
+    ],
   },
   {
-    icon: '🔀',
-    title: 'סדר השאלות',
-    text: 'הזזה למעלה/למטה או ערבוב, רק למשחק הזה.',
-    where: 'בחדר ההמתנה',
+    title: 'מתרגלים במשחק ניסיון',
+    how: [
+      'אחרי השמירה לוחצים על "הפעלת משחק ניסיון". לא צריך אישור.',
+      'הוא פתוח 5 דקות, עד 2 שחקנים, עם אותם כפתורים כמו במשחק אמיתי.',
+      'אפשר לפתוח משחק ניסיון שוב, עד שהמשחק האמיתי מאושר. התוצאות מוצגות 24 שעות.',
+    ],
   },
   {
-    icon: '👤',
-    title: 'הוספת שחקן',
-    text: 'שם וטלפון; כשיתקשר הוא כבר בפנים.',
-    where: 'במשחק ובדף המתקשרים',
+    title: 'מפעילים את המשחק האמיתי',
+    how: [
+      'לוחצים על "הפעלה" ליד החידון. הבקשה מגיעה למנהל המערכת.',
+      'עד האישור מופיעות כוכביות במקום הקוד. אחרי האישור מופיע קוד בן 6 ספרות.',
+      'האישור תקף ל־30 יום.',
+    ],
   },
   {
-    icon: '📋',
-    title: 'רשימת שמות מאקסל',
-    text: 'שם + טלפון בכל שורה, והשמות מופיעים על המסך.',
-    where: 'בדף המתקשרים',
+    title: 'מקרינים ומכניסים את המשתתפים',
+    how: [
+      'לוחצים על "הצגת המסך למשתתפים בחלון חדש", וגוררים את החלון למקרן.',
+      'לחיצה כפולה על המסך פותחת אותו במסך מלא.',
+      'המשתתפים מתקשרים למספר שעל המסך, מקישים את הקוד, ומופיעים ברשימה.',
+    ],
   },
   {
-    icon: '🏆',
-    title: 'מובילים על המסך',
-    text: '10 המובילים או כל המשתתפים, באמצע המשחק או בסוף.',
-    where: 'בניהול המשחק · מתחת לתמונת המסך',
-  },
-  {
-    icon: '🔊',
-    title: 'צלילים ומנגינה',
-    text: 'דרך הרמקולים של המחשב; נכבים לבד בסוף.',
-    where: 'בניהול המשחק',
-  },
-  {
-    icon: '👁️',
-    title: 'המסך של המשתתפים',
-    text: 'חלון קטן של מסך ההקרנה; אפשר להגדיל.',
-    where: 'בניהול המשחק',
-  },
-  {
-    icon: '⏸️',
-    title: 'הפסקה, דילוג, ביטול',
-    text: 'בהפסקה השעון עוצר ואי אפשר לענות; אחריה ממשיכים מאותה נקודה. אפשר גם לדלג לכל שאלה ברשימה, או לבטל אותה (הניקוד מתעדכן).',
-    where: 'בניהול המשחק',
-  },
-  {
-    icon: '✎',
-    title: 'שם למספר לא מוכר',
-    text: 'מי שלא ברשימה מופיע כמספר; לוחצים ✎ וכותבים שם.',
-    where: 'בחדר ההמתנה',
-  },
-  {
-    icon: '🕘',
-    title: 'היסטוריה',
-    text: 'תוצאות לכל שאלה ולכל משתתף, אחרי כל משחק.',
-    where: 'בתפריט · היסטוריה',
+    title: 'משחקים',
+    how: [
+      'לוחצים על הכפתור הגדול שמתחת לשאלה. הוא תמיד מוביל לשלב הבא.',
+      'בסוף התוצאות נשמרות בתפריט, תחת "היסטוריה", ל־30 יום.',
+    ],
   },
 ];
 
-function TypeCard({
-  tag,
-  tagClass,
-  title,
-  text,
-  children,
-}: {
-  tag: string;
-  tagClass: string;
-  title: string;
-  text: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex flex-col gap-3 rounded-[32px] bg-white p-6 shadow-[0_6px_24px_rgba(75,50,184,0.08)]">
-      <span className={`self-start rounded-full px-3 py-1 text-sm text-midnight ${tagClass}`}>
-        {tag}
-      </span>
-      <div className="rounded-2xl bg-midnight p-4">{children}</div>
-      <h3 className="font-medium">{title}</h3>
-      <p className="text-sm text-ink-soft">{text}</p>
-    </div>
-  );
-}
+const FLOW = [
+  {
+    title: 'חדר ההמתנה',
+    you: 'מחכים שכולם ייכנסו, ולוחצים על "התחלת המשחק".',
+    screen: 'מספר הטלפון, הקוד, ושמות הנכנסים.',
+    phone: 'מקישים את הקוד, ומחכים על הקו.',
+  },
+  {
+    title: 'שאלה פתוחה',
+    you: 'מחכים, או לוחצים על "סגירת השאלה והצגת התוצאות".',
+    screen: 'השאלה, התשובות והשעון.',
+    phone: 'צליל, ואז מקישים 1 עד 4. שומעים שהתשובה התקבלה.',
+  },
+  {
+    title: 'תוצאות השאלה',
+    you: 'לוחצים על "לשאלה הבאה".',
+    screen: 'התשובה הנכונה, וכמה בחרו בכל תשובה.',
+    phone: 'מחכים על הקו לשאלה הבאה.',
+  },
+  {
+    title: 'סוף המשחק',
+    you: 'אחרי השאלה האחרונה לוחצים על כפתור הסיום.',
+    screen: 'המנצחים, וההודעה שכתבתם לסוף.',
+    phone: 'שומעים כמה נקודות צברו ובאיזה מקום סיימו.',
+  },
+];
 
-/** A tiny picture of quiz answers, with the right one marked. */
-function MiniTiles({ correct, muted = false }: { correct: number; muted?: boolean }) {
-  return (
-    <div className={`grid grid-cols-2 gap-2 ${muted ? 'opacity-70' : ''}`}>
-      {[1, 2, 3, 4].map((n) => (
-        <span
-          key={n}
-          className={`font-display flex h-9 items-center justify-between rounded-xl px-3 text-midnight ${n === correct ? 'ring-4 ring-mint' : ''}`}
-          style={{ background: KEY_COLORS[n - 1] }}
-        >
-          {n}
-          {n === correct && <span className="text-sm">✓</span>}
-        </span>
-      ))}
-    </div>
-  );
-}
-
-/** A tiny picture of survey results as columns. */
-function MiniColumns() {
-  const h = [55, 85, 30, 45];
-  return (
-    <div className="flex h-20 items-end justify-center gap-3">
-      {h.map((x, i) => (
-        <span
-          key={i}
-          className="column-grow w-8 rounded-t-lg"
-          style={{ height: `${x}%`, background: KEY_COLORS[i], animationDelay: `${i * 0.12}s` }}
-        />
-      ))}
-    </div>
-  );
-}
+const PROBLEMS = [
+  {
+    q: 'במקום הקוד מופיעות כוכביות',
+    a: 'המשחק עוד לא אושר. הדף יתעדכן לבד כשהמנהל יאשר. בינתיים אפשר לפתוח משחק ניסיון.',
+  },
+  {
+    q: 'המתקשר שומע שהקוד לא נמצא',
+    a: 'הקוד הוקש לא נכון, או שהמשחק כבר הסתיים. לכל משחק יש קוד חדש, גם לאותו חידון.',
+  },
+  {
+    q: 'השיחה של משתתף התנתקה',
+    a: 'הוא מתקשר שוב מאותו טלפון, ונכנס ישר למשחק בלי להקיש קוד. הנקודות נשמרות.',
+  },
+  {
+    q: 'על המסך מופיע מספר במקום שם',
+    a: 'לוחצים על העיפרון ליד המספר וכותבים שם. אפשר גם להכין רשימת שמות מראש, בדף "מתקשרים".',
+  },
+  {
+    q: 'שחקן שלישי לא נכנס למשחק ניסיון',
+    a: 'במשחק ניסיון יש מקום ל־2 שחקנים בלבד. במשחק האמיתי אין את המגבלה הזאת.',
+  },
+  {
+    q: 'אי אפשר לשנות את השאלות',
+    a: 'חידון שכבר הופעל במשחק אמיתי ננעל, כדי שהתוצאות יישארו נכונות. פותחים אותו ולוחצים על "עותק לעריכה".',
+  },
+  {
+    q: 'לא שומעים צלילים',
+    a: 'לוחצים על "הפעלת הצלילים" בדף המשחק. הצלילים יוצאים מהמחשב שמנהל את המשחק.',
+  },
+];

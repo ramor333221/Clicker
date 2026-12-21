@@ -99,6 +99,7 @@ export class GameService {
       });
     }
     await endOverdueTrials(this.prisma, now);
+    const setup = trial ? await this.trialSetup(quizId) : {};
 
     for (let attempt = 0; attempt < 8; attempt++) {
       const pin = generatePin(() => randomInt(0, 1_000_000) / 1_000_000);
@@ -117,7 +118,7 @@ export class GameService {
             });
           }
           const s = await db.gameSession.create({
-            data: { quizId, pin, approval, approvedUntil, trialUntil },
+            data: { quizId, pin, approval, approvedUntil, trialUntil, ...setup },
           });
           await db.domainEvent.create({
             data: {
@@ -141,6 +142,27 @@ export class GameService {
       }
     }
     throw new ConflictException('Could not allocate a free PIN');
+  }
+
+  /**
+   * What a trial takes over: the question order and the screen's language the host set in the game
+   * that waits for approval, or else in the last trial.
+   */
+  private async trialSetup(quizId: string) {
+    const select = { questionOrder: true, screenLang: true };
+    const orderBy = { createdAt: 'desc' as const };
+    const from =
+      (await this.prisma.gameSession.findFirst({
+        where: { quizId, trialUntil: null, status: { not: 'ENDED' } },
+        orderBy,
+        select,
+      })) ??
+      (await this.prisma.gameSession.findFirst({
+        where: { quizId, trialUntil: { not: null } },
+        orderBy,
+        select,
+      }));
+    return from ?? {};
   }
 
   /**

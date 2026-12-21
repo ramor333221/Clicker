@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { BackToMain } from '@/components/BackToMain';
 import { Logo } from '@/components/Logo';
 import { EMAIL, NAME, PHONE } from '@/lib/business';
 
@@ -62,6 +63,7 @@ export default function AboutPage() {
             <bdi>{NAME}</bdi>
           </h1>
           <p>{DESCRIPTION}</p>
+          <BackToMain />
         </div>
 
         <section className="flex flex-col gap-2">

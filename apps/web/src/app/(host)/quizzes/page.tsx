@@ -121,6 +121,9 @@ export default function QuizzesPage() {
           <ButtonLink href="/quizzes/new" tone="sun">
             יצירת חידון
           </ButtonLink>
+          <ButtonLink href="/help" tone="ghost">
+            איך זה עובד? להסברים
+          </ButtonLink>
         </Card>
       )}
 
