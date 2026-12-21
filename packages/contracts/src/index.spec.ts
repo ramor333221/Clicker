@@ -9,17 +9,58 @@ describe('CreateQuizSchema', () => {
     expect(q.questions[0]!.timeLimitSec).toBe(20);
   });
 
-  it('requires a correct option in a quiz and forbids one in a poll', () => {
+  it('needs one scored question in a quiz, allows survey questions beside it, forbids answers in a poll', () => {
+    const survey = { ...question, correctOption: null };
     expect(
-      CreateQuizSchema.safeParse({
-        title: 't',
-        mode: 'QUIZ',
-        questions: [{ ...question, correctOption: null }],
-      }).success,
+      CreateQuizSchema.safeParse({ title: 't', mode: 'QUIZ', questions: [survey] }).success,
     ).toBe(false);
+    expect(
+      CreateQuizSchema.safeParse({ title: 't', mode: 'QUIZ', questions: [question, survey] })
+        .success,
+    ).toBe(true);
     expect(
       CreateQuizSchema.safeParse({ title: 't', mode: 'POLL', questions: [question] }).success,
     ).toBe(false);
+  });
+
+  it('allows a practice round only as the first question of a quiz', () => {
+    const practice = { ...question, practice: true };
+    const ok = (mode: string, questions: unknown[]) =>
+      CreateQuizSchema.safeParse({ title: 't', mode, questions }).success;
+    expect(ok('QUIZ', [practice, question])).toBe(true);
+    expect(ok('QUIZ', [question, practice])).toBe(false);
+    expect(ok('QUIZ', [practice])).toBe(false); // nothing left that scores
+    expect(ok('QUIZ', [{ ...practice, correctOption: null }, question])).toBe(false);
+  });
+
+  it('lets any question start a part with a title and a known theme', () => {
+    const ok = (part: unknown) =>
+      CreateQuizSchema.safeParse({ title: 't', mode: 'QUIZ', questions: [{ ...question, part }] })
+        .success;
+    expect(ok({ title: 'חלק ראשון', theme: 'mint' })).toBe(true);
+    expect(ok(null)).toBe(true);
+    expect(ok({ title: '  ', theme: 'mint' })).toBe(false);
+    expect(ok({ title: 'x', theme: 'plaid' })).toBe(false);
+    expect(
+      CreateQuizSchema.parse({ title: 't', mode: 'QUIZ', questions: [question] }).questions[0]!
+        .part,
+    ).toBeNull();
+  });
+
+  it('takes a long part title and an optional final message', () => {
+    const parse = (extra: object, part: unknown = null) =>
+      CreateQuizSchema.safeParse({
+        title: 't',
+        mode: 'QUIZ',
+        questions: [{ ...question, part }],
+        ...extra,
+      });
+    expect(parse({}, { title: 'א'.repeat(160), theme: 'sky' }).success).toBe(true);
+    expect(parse({}, { title: 'א'.repeat(161), theme: 'sky' }).success).toBe(false);
+    const empty = parse({ finalMessage: '   ' });
+    expect(empty.success && empty.data.finalMessage).toBeNull();
+    expect(parse({ finalMessage: 'תודה!' }).success).toBe(true);
+    expect(parse({ finalMessage: 'x'.repeat(301) }).success).toBe(false);
   });
 
   it('rejects a correct option beyond the number of options', () => {

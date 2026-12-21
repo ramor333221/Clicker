@@ -1,3 +1,5 @@
+import { useScreenText } from '@/lib/screen-text';
+
 /** Seconds left as a shrinking ring. Turns coral in the last five seconds. */
 export function Countdown({
   msLeft,
@@ -6,8 +8,10 @@ export function Countdown({
 }: {
   msLeft: number;
   totalSec: number;
-  size?: number;
+  /** Pixels, or any CSS length (the projector passes rem so it scales with the screen). */
+  size?: number | string;
 }) {
+  const t = useScreenText();
   const sec = Math.ceil(msLeft / 1000);
   const r = 44;
   const c = 2 * Math.PI * r;
@@ -18,7 +22,7 @@ export function Countdown({
       className="relative"
       style={{ width: size, height: size }}
       role="timer"
-      aria-label={`${sec} שניות`}
+      aria-label={t.seconds(sec)}
     >
       <svg
         viewBox="0 0 100 100"
@@ -41,7 +45,10 @@ export function Countdown({
           style={{ transition: 'stroke-dashoffset 0.25s linear' }}
         />
       </svg>
-      <span className="font-display absolute inset-0 flex items-center justify-center text-5xl text-white">
+      <span
+        className="font-display absolute inset-0 flex items-center justify-center text-white"
+        style={{ fontSize: typeof size === 'number' ? size * 0.36 : `calc(${size} * 0.36)` }}
+      >
         {sec}
       </span>
     </div>

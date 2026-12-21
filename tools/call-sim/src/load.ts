@@ -80,7 +80,7 @@ export async function runLoad(o: LoadOptions): Promise<LoadReport> {
   const confirmed = Array<number>(o.questions).fill(0);
   const onAnswered = (reply: ParsedResponse) => {
     const said = reply.speech.join(' ');
-    if (said.includes(he.correct) || said.includes(he.wrong)) confirmed[current]!++;
+    if (said.includes(he.answerReceived) || said.includes(he.voteReceived)) confirmed[current]!++;
   };
 
   const prefix = o.phonePrefix ?? '0559';

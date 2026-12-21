@@ -45,7 +45,10 @@ export function IntegrityCheck({
         משווה את הניקוד השמור של כל משתתף לחישוב מחדש מהתשובות ומיומן האירועים.
       </p>
       {result?.ok && (
-        <p className="flex items-center gap-2 rounded-2xl bg-mint/25 px-3 py-2 text-sm">
+        <p
+          role="status"
+          className="flex items-center gap-2 rounded-2xl bg-mint/25 px-3 py-2 text-sm"
+        >
           <CheckBurst size={24} />
           הניקוד תקין ({result.participants} משתתפים)
         </p>
@@ -65,7 +68,11 @@ export function IntegrityCheck({
           </Button>
         </div>
       )}
-      {error && <p className="text-sm text-danger">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
       <Button tone="ghost" disabled={busy} onClick={() => run(false)}>
         {busy ? 'בודקים…' : 'הרצת בדיקה'}
       </Button>

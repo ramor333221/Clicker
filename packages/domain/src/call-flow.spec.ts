@@ -21,7 +21,8 @@ function game(over: Partial<GameView> = {}): GameView {
     mode: 'QUIZ',
     status: 'QUESTION_OPEN',
     currentQuestion: q1,
-    questionCloseAt: at(60),
+    questionOpenedAt: t0,
+    questionCloseAt: at(21.5),
     ...over,
   };
 }
@@ -49,8 +50,10 @@ function ctx(over: Partial<CallContext> = {}): CallContext {
   };
 }
 
+/** What the caller hears in words; tones are checked on their own. */
 const texts = (speech: Speech[]) =>
-  speech.map((s) => (s.kind === 'text' ? s.text : String(s.value)));
+  speech.flatMap((s) => (s.kind === 'sound' ? [] : [s.kind === 'text' ? s.text : String(s.value)]));
+const sounds = (speech: Speech[]) => speech.flatMap((s) => (s.kind === 'sound' ? [s.sound] : []));
 
 describe('decideNext: joining', () => {
   it('greets a new caller and asks for the PIN', () => {
@@ -62,9 +65,8 @@ describe('decideNext: joining', () => {
 
   it('sends a redialling caller straight back to the live question', () => {
     const d = decideNext(ctx({ call: null, rejoining: true }));
-    expect(texts(d.prompt.speech)[0]).toBe(he.welcomeBack);
-    expect(texts(d.prompt.speech)).toContain(q1.text);
-    expect(d.next).toMatchObject({ step: 'HEARING_QUESTION', sessionId: 'g1', questionId: 'q1' });
+    expect(texts(d.prompt.speech)).toEqual([he.welcomeBack, he.pressNow]);
+    expect(d.next).toMatchObject({ step: 'AWAITING_ANSWER', sessionId: 'g1', questionId: 'q1' });
   });
 
   it('joins a game in the lobby and waits', () => {
@@ -81,13 +83,13 @@ describe('decideNext: joining', () => {
     expect(d.next).toMatchObject({ step: 'WAITING', sessionId: 'g1' });
   });
 
-  it('joins during an open question and plays it immediately', () => {
+  it('joins during an open question and goes straight to the keypad, on the same clock', () => {
     const d = decideNext(
-      ctx({ call: call({ step: 'ENTER_PIN', sessionId: null }), input: '123456' }),
+      ctx({ call: call({ step: 'ENTER_PIN', sessionId: null }), now: at(5), input: '123456' }),
     );
     expect(d.effects[0]).toEqual({ type: 'JOIN', sessionId: 'g1' });
-    expect(d.prompt.action).toEqual({ type: 'continue' });
-    expect(d.next.step).toBe('HEARING_QUESTION');
+    expect(d.prompt.action).toMatchObject({ type: 'digits', base: 'ans', timeoutSec: 15 });
+    expect(d.next).toMatchObject({ step: 'AWAITING_ANSWER', questionHeardAt: t0 });
   });
 
   it('asks again after a wrong PIN and hangs up after the third', () => {
@@ -124,33 +126,40 @@ describe('decideNext: joining', () => {
 describe('decideNext: registration', () => {
   const firstCall = { needed: true, file: 'p1' };
 
-  it('asks a first-time caller to say their name before the PIN', () => {
-    const d = decideNext(ctx({ call: null, game: null, registration: firstCall }));
-    expect(texts(d.prompt.speech)).toEqual([he.welcome, he.sayName]);
-    expect(d.prompt.action).toEqual({ type: 'record', base: 'name', file: 'p1', maxSec: 3 });
-    expect(d.next.step).toBe('RECORD_NAME');
-    expect(d.effects).toEqual([]);
-  });
+  it('asks for the PIN first, then the name, on joining a game', () => {
+    const start = decideNext(ctx({ call: null, game: null, registration: firstCall }));
+    expect(texts(start.prompt.speech)).toEqual([he.welcome, he.enterPin]);
 
-  it('saves the registration and asks for the PIN once the name is recorded', () => {
     const d = decideNext(
       ctx({
-        call: call({ step: 'RECORD_NAME', sessionId: null }),
-        game: null,
+        call: call({ step: 'ENTER_PIN', sessionId: null }),
+        game: game({ status: 'LOBBY', currentQuestion: null }),
+        input: '123456',
+        registration: firstCall,
+      }),
+    );
+    expect(texts(d.prompt.speech)).toEqual([he.joined, he.sayName]);
+    expect(d.prompt.action).toEqual({ type: 'record', base: 'name', file: 'p1', maxSec: 3 });
+    expect(d.next).toMatchObject({ step: 'RECORD_NAME', sessionId: 'g1' });
+    expect(d.effects).toEqual([{ type: 'JOIN', sessionId: 'g1' }]);
+  });
+
+  it('saves the name and goes on to the game', () => {
+    const d = decideNext(
+      ctx({
+        call: call({ step: 'RECORD_NAME' }),
+        game: game({ status: 'LOBBY', currentQuestion: null }),
         input: 'names/p1.wav',
       }),
     );
     expect(d.effects).toEqual([{ type: 'REGISTER', recorded: true }]);
-    expect(texts(d.prompt.speech)).toEqual([he.enterPin]);
-    expect(d.next.step).toBe('ENTER_PIN');
+    expect(d.next.step).toBe('WAITING');
   });
 
   it('lets a silent caller go on without a recording', () => {
-    const d = decideNext(
-      ctx({ call: call({ step: 'RECORD_NAME', sessionId: null }), game: null, input: '' }),
-    );
-    expect(d.effects).toEqual([{ type: 'REGISTER', recorded: false }]);
-    expect(d.next.step).toBe('ENTER_PIN');
+    const d = decideNext(ctx({ call: call({ step: 'RECORD_NAME' }), input: '' }));
+    expect(d.effects[0]).toEqual({ type: 'REGISTER', recorded: false });
+    expect(d.next.step).toBe('AWAITING_ANSWER');
   });
 
   it('does not treat a recording as a PIN', () => {
@@ -160,11 +169,16 @@ describe('decideNext: registration', () => {
     expect(d.effects.some((e) => e.type === 'JOIN')).toBe(false);
   });
 
-  it('skips recording for a known caller', () => {
+  it('skips the name for a hidden-number guest', () => {
     const d = decideNext(
-      ctx({ call: null, game: null, registration: { needed: false, file: 'p1' } }),
+      ctx({
+        call: call({ step: 'ENTER_PIN', sessionId: null }),
+        game: game({ status: 'LOBBY', currentQuestion: null }),
+        input: '123456',
+        registration: { needed: false, file: 'p1' },
+      }),
     );
-    expect(d.prompt.action.type).toBe('digits');
+    expect(d.prompt.action.type).toBe('wait');
   });
 
   it('sends a redialling caller back into the game even if never registered', () => {
@@ -226,31 +240,35 @@ describe('decideNext: waiting room', () => {
     expect(texts(d.prompt.speech)).toEqual([he.paused]);
   });
 
-  it('plays a newly opened question with every option and its key', () => {
-    const d = decideNext(ctx());
-    const spoken = texts(d.prompt.speech);
-    expect(spoken).toEqual([
-      he.question,
-      '1',
-      q1.text,
-      he.forAnswer,
-      'ארבעה',
-      he.press,
-      '1',
-      he.forAnswer,
-      'חמישה',
-      he.press,
-      '2',
-      he.forAnswer,
-      'שישה',
-      he.press,
-      '3',
-    ]);
-    expect(d.next).toMatchObject({
-      step: 'HEARING_QUESTION',
-      questionId: 'q1',
-      questionHeardAt: null,
+  it('does not read the question: a tone, "press your answer", and the keypad', () => {
+    const d = decideNext(ctx({ now: at(3) }));
+    expect(sounds(d.prompt.speech)).toEqual(['question']);
+    expect(texts(d.prompt.speech)).toEqual([he.pressNow]);
+    expect(d.prompt.action).toEqual({
+      type: 'digits',
+      base: 'ans',
+      min: 1,
+      max: 1,
+      timeoutSec: 17,
+      allowed: '123',
     });
+    expect(d.next).toMatchObject({
+      step: 'AWAITING_ANSWER',
+      questionId: 'q1',
+      questionHeardAt: t0,
+    });
+  });
+
+  it('counts a key pressed in the waiting room as soon as the question is on the screen', () => {
+    const d = decideNext(ctx({ now: at(2), input: '2' }));
+    expect(d.effects[0]).toMatchObject({ type: 'SAVE_ANSWER', option: 2, answerMs: 2_000 });
+    expect(texts(d.prompt.speech)[0]).toBe(he.answerReceived);
+  });
+
+  it('ignores a key pressed in the waiting room when no question is open', () => {
+    const d = decideNext(ctx({ game: game({ status: 'QUESTION_CLOSED' }), input: '2' }));
+    expect(d.effects).toEqual([]);
+    expect(d.next.step).toBe('WAITING');
   });
 
   it('does not replay a question the caller already answered', () => {
@@ -297,29 +315,10 @@ describe('decideNext: answering', () => {
   const hearing = call({ step: 'HEARING_QUESTION', questionId: 'q1' });
   const awaiting = call({ step: 'AWAITING_ANSWER', questionId: 'q1', questionHeardAt: t0 });
 
-  it("starts the caller's clock when playback ends and asks for a key", () => {
-    const d = decideNext(ctx({ call: hearing, now: at(8) }));
-    expect(d.next).toMatchObject({ step: 'AWAITING_ANSWER', questionHeardAt: at(8) });
-    expect(d.prompt.action).toEqual({
-      type: 'digits',
-      base: 'ans',
-      min: 1,
-      max: 1,
-      timeoutSec: 20,
-      allowed: '123',
-    });
-  });
-
-  it('keeps the earlier start time when a caller hears the question again after redialling', () => {
-    const d = decideNext(
-      ctx({
-        call: hearing,
-        now: at(12),
-        me: { answeredCurrent: false, heardCurrentAt: at(2), standing: null },
-      }),
-    );
-    expect(d.next.questionHeardAt).toEqual(at(2));
-    expect(d.prompt.action).toMatchObject({ timeoutSec: 10 });
+  it('moves a call still in the old "hearing" step to the keypad, on the clock from the screen', () => {
+    const d = decideNext(ctx({ call: hearing, now: at(12) }));
+    expect(d.next).toMatchObject({ step: 'AWAITING_ANSWER', questionHeardAt: t0 });
+    expect(d.prompt.action).toMatchObject({ timeoutSec: 8 });
   });
 
   it('scores a correct answer by speed and saves it', () => {
@@ -336,19 +335,17 @@ describe('decideNext: answering', () => {
         points: 875,
       },
     ]);
-    expect(texts(d.prompt.speech).slice(0, 4)).toEqual([
-      he.correct,
-      he.youEarned,
-      '875',
-      he.points,
-    ]);
+    // The caller hears only that the answer was saved, never whether it was right.
+    expect(texts(d.prompt.speech)[0]).toBe(he.answerReceived);
+    expect(texts(d.prompt.speech)).not.toContain('875');
     expect(d.next.step).toBe('WAITING');
   });
 
   it('saves a wrong answer with 0 points', () => {
     const d = decideNext(ctx({ call: awaiting, now: at(5), input: '1' }));
     expect(d.effects[0]).toMatchObject({ option: 1, points: 0 });
-    expect(texts(d.prompt.speech)[0]).toBe(he.wrong);
+    expect(texts(d.prompt.speech)[0]).toBe(he.answerReceived);
+    expect(sounds(d.prompt.speech)).toEqual(['saved']);
   });
 
   it('records a poll vote without points', () => {
@@ -357,6 +354,27 @@ describe('decideNext: answering', () => {
     );
     expect(d.effects[0]).toMatchObject({ option: 3, points: 0 });
     expect(texts(d.prompt.speech)[0]).toBe(he.voteReceived);
+  });
+
+  it('counts a survey question inside a quiz as a vote, without points', () => {
+    const d = decideNext(
+      ctx({
+        call: awaiting,
+        now: at(2),
+        input: '2',
+        game: game({ currentQuestion: { ...q1, correctOption: null } }),
+      }),
+    );
+    expect(d.effects[0]).toMatchObject({ option: 2, points: 0 });
+    expect(texts(d.prompt.speech)[0]).toBe(he.voteReceived);
+    expect(sounds(d.prompt.speech)).toEqual(['saved']);
+  });
+
+  it('a practice question scores nothing', () => {
+    const practice = game({ currentQuestion: { ...q1, practice: true } });
+    const right = decideNext(ctx({ call: awaiting, now: at(2), input: '2', game: practice }));
+    expect(right.effects[0]).toMatchObject({ option: 2, points: 0 });
+    expect(texts(right.prompt.speech)[0]).toBe(he.answerReceived);
   });
 
   it('asks again after an invalid key, with the remaining time', () => {

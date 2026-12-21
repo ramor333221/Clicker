@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { AnswerBars } from '@/components/AnswerBars';
 import { IntegrityCheck } from '@/components/IntegrityCheck';
 import { Leaderboard } from '@/components/Leaderboard';
+import { PartRow } from '@/components/Parts';
 import { Card, ErrorNote, ModePill, Spinner } from '@/components/ui';
 import { api } from '@/lib/api';
 import type { GameSnapshot, QuestionResult } from '@/lib/types';
@@ -36,7 +37,10 @@ export default function GameResultsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <Link href="/history" className="text-ink-soft hover:text-violet">
+      <Link
+        href="/history"
+        className="inline-flex min-h-11 items-center text-ink-soft hover:text-violet"
+      >
         → היסטוריה
       </Link>
       <div className="flex flex-wrap items-center gap-3">
@@ -44,33 +48,48 @@ export default function GameResultsPage() {
         <ModePill mode={game.mode} />
         <span className="text-ink-soft">{game.participants} משתתפים</span>
       </div>
-      <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex flex-col gap-5">
           {results.map((q) => (
-            <Card key={q.id} className={q.voided && q.total === 0 ? 'opacity-60' : ''}>
-              <div className="mb-4 flex items-start justify-between gap-4">
-                <h2 className="font-display text-xl leading-snug">
-                  <span className="text-ink-soft">{q.position}.</span> {q.text}
-                </h2>
-                <div className="flex shrink-0 flex-col items-end gap-1 text-sm text-ink-soft">
-                  <span>{q.total} ענו</span>
-                  {q.avgAnswerMs !== null && (
-                    <span>ממוצע {(q.avgAnswerMs / 1000).toFixed(1)} שנ׳</span>
-                  )}
-                  {q.voided && (
-                    <span className="rounded-full bg-coral/30 px-2.5 py-0.5 text-danger">
-                      בוטלה
-                    </span>
-                  )}
+            <div key={q.id} className="flex flex-col gap-2">
+              {q.inPart?.first && (
+                <PartRow title={q.inPart.title} theme={q.inPart.theme} number={q.inPart.number} />
+              )}
+              <Card className={q.voided && q.total === 0 ? 'opacity-60' : ''}>
+                <div className="mb-4 flex items-start justify-between gap-4">
+                  <h2 className="font-display text-xl leading-snug">
+                    <span className="text-ink-soft">{q.position}.</span> {q.text}
+                    {q.practice && (
+                      <span className="ms-2 rounded-full bg-sun/40 px-2.5 py-0.5 align-middle text-xs">
+                        ניסיון
+                      </span>
+                    )}
+                    {game.mode === 'QUIZ' && q.correctOption === null && (
+                      <span className="ms-2 rounded-full bg-mint/40 px-2.5 py-0.5 align-middle text-xs">
+                        סקר
+                      </span>
+                    )}
+                  </h2>
+                  <div className="flex shrink-0 flex-col items-end gap-1 text-sm text-ink-soft">
+                    <span>{q.total} ענו</span>
+                    {q.avgAnswerMs !== null && (
+                      <span>ממוצע {(q.avgAnswerMs / 1000).toFixed(1)} שנ׳</span>
+                    )}
+                    {q.voided && (
+                      <span className="rounded-full bg-coral/30 px-2.5 py-0.5 text-danger">
+                        בוטלה
+                      </span>
+                    )}
+                  </div>
                 </div>
-              </div>
-              <AnswerBars
-                options={q.options}
-                counts={q.counts}
-                correctOption={q.correctOption}
-                showCorrect={game.mode === 'QUIZ'}
-              />
-            </Card>
+                <AnswerBars
+                  options={q.options}
+                  counts={q.counts}
+                  correctOption={q.correctOption}
+                  showCorrect={game.mode === 'QUIZ'}
+                />
+              </Card>
+            </div>
           ))}
         </div>
         <div className="flex flex-col gap-6 self-start">

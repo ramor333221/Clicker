@@ -1,4 +1,4 @@
-import type { Prompt, Speech } from '@klikerim/domain';
+import type { Prompt, Sound, Speech } from '@klikerim/domain';
 import { EMPTY_VALUE } from './request';
 
 /**
@@ -11,7 +11,7 @@ import { EMPTY_VALUE } from './request';
  *                                                play, beep, record into <folder>/<file>.wav
  *   go_to_folder=hangup                          end the call
  * Commands are joined with '&'. Message segments are joined with '.', each with a type
- * prefix: t- spoken text, n- number.
+ * prefix: t- spoken text, n- number, f- a sound file on the Yemot system (path without .wav).
  */
 
 /** Where name recordings live on the Yemot system, unless configured otherwise. */
@@ -22,11 +22,20 @@ export interface RenderOptions {
   waitCue: string;
   /** Folder on the Yemot system that keeps callers' recorded names. */
   recordFolder: string;
+  /** Yemot paths of the tone files, or null to leave tones out (the default). */
+  sounds: Record<Sound, string> | null;
 }
+
+/** Where infra/yemot/upload-tones.mjs puts the tone files. */
+export const DEFAULT_SOUNDS: Record<Sound, string> = {
+  question: 'klikerim_sounds/question',
+  saved: 'klikerim_sounds/saved',
+};
 
 export const DEFAULT_RENDER_OPTIONS: RenderOptions = {
   waitCue: 'ממתינים',
   recordFolder: DEFAULT_RECORD_FOLDER,
+  sounds: null,
 };
 
 /** The Yemot path of a caller's name recording. */
@@ -69,7 +78,11 @@ export function sanitiseText(text: string): string {
   return text.replace(RESERVED_CHARS, ' ').replace(/\s+/g, ' ').trim();
 }
 
-function segment(s: Speech): string | null {
+function segment(s: Speech, sounds: RenderOptions['sounds']): string | null {
+  if (s.kind === 'sound') {
+    const path = sounds?.[s.sound];
+    return path ? `f-${path.replace(/[^A-Za-z0-9_/]/g, '')}` : null;
+  }
   if (s.kind === 'number') {
     return Number.isFinite(s.value) ? `n-${Math.trunc(s.value)}` : null;
   }
@@ -77,9 +90,9 @@ function segment(s: Speech): string | null {
   return t ? `t-${t}` : null;
 }
 
-export function renderSpeech(speech: Speech[]): string {
+export function renderSpeech(speech: Speech[], sounds: RenderOptions['sounds'] = null): string {
   return speech
-    .map(segment)
+    .map((s) => segment(s, sounds))
     .filter((x): x is string => x !== null)
     .join('.');
 }
@@ -127,7 +140,7 @@ export function renderPrompt(
   inputName: string | null,
   options: RenderOptions = DEFAULT_RENDER_OPTIONS,
 ): string {
-  const messages = renderSpeech(prompt.speech);
+  const messages = renderSpeech(prompt.speech, options.sounds);
   const a = prompt.action;
   switch (a.type) {
     case 'hangup':

@@ -10,6 +10,7 @@ import {
 } from '@klikerim/domain';
 import {
   DEFAULT_RENDER_OPTIONS,
+  DEFAULT_SOUNDS,
   recordingPath,
   renderPrompt,
   type RenderOptions,
@@ -19,6 +20,7 @@ import { Prisma, type CallState } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { ENV } from '../config/config.module';
 import type { Env } from '../config/env';
+import { playableWhere } from '../game/approval';
 import { loadGameView } from '../game/game-view';
 import { PhoneCrypto } from '../participants/phone-crypto';
 import { PrismaService } from '../prisma/prisma.service';
@@ -52,7 +54,11 @@ export class CallFlowService {
   ) {
     this.limits = env;
     this.retryWindowMs = env.IVR_RETRY_WINDOW_MS;
-    this.render = { ...DEFAULT_RENDER_OPTIONS, recordFolder: env.YEMOT_NAMES_FOLDER };
+    this.render = {
+      ...DEFAULT_RENDER_OPTIONS,
+      recordFolder: env.YEMOT_NAMES_FOLDER,
+      sounds: env.YEMOT_TONES === 'on' ? DEFAULT_SOUNDS : null,
+    };
   }
 
   async next(req: YemotRequest, now: Date = new Date()): Promise<string> {
@@ -101,7 +107,7 @@ export class CallFlowService {
           call: snapshot,
           game,
           rejoining,
-          registration: await this.registration(db, participantId),
+          registration: this.registration(participantId),
           ...(isNew || snapshot?.step === 'ENTER_PIN'
             ? { pinGuard: await this.pinGuard(db, phoneHash, now) }
             : {}),
@@ -203,13 +209,12 @@ export class CallFlowService {
     return everyone >= this.limits.PIN_FAILS_SYSTEM_MINUTE ? 'strict' : 'ok';
   }
 
-  /** A known number that has never registered records its name once. Guests never do. */
-  private async registration(db: Db, participantId: string): Promise<CallContext['registration']> {
-    const p = await db.participant.findUniqueOrThrow({
-      where: { id: participantId },
-      select: { isGuest: true, registeredAt: true },
-    });
-    return { needed: !p.isGuest && p.registeredAt === null, file: participantId.replace(/-/g, '') };
+  /**
+   * Callers are not asked to say their name: names come from the host's list (or the host types
+   * them in). The decision logic still supports recording, switched off here.
+   */
+  private registration(participantId: string): CallContext['registration'] {
+    return { needed: false, file: participantId.replace(/-/g, '') };
   }
 
   private async findGame(
@@ -222,7 +227,7 @@ export class CallFlowService {
     if (call && call.step === 'ENTER_PIN') {
       if (!input || !/^\d{6}$/.test(input)) return { game: null, rejoining: false };
       const s = await db.gameSession.findFirst({
-        where: { pin: input, status: { not: 'ENDED' } },
+        where: { pin: input, status: { not: 'ENDED' }, ...playableWhere(now) },
         select: { id: true },
       });
       return { game: s ? await loadGameView(db, s.id, now) : null, rejoining: false };
@@ -235,7 +240,7 @@ export class CallFlowService {
     }
     // New call: a caller who dropped out of a live game goes straight back into it.
     const sp = await db.sessionParticipant.findFirst({
-      where: { participantId, session: { status: { not: 'ENDED' } } },
+      where: { participantId, session: { status: { not: 'ENDED' }, ...playableWhere(now) } },
       orderBy: { joinedAt: 'desc' },
       select: { sessionId: true },
     });
@@ -320,16 +325,23 @@ export class CallFlowService {
           break;
         }
         case 'REGISTER': {
-          // Only the first registration counts; a retried or repeated step changes nothing.
+          // The caller says their name on every game; the newest recording replaces the last one.
+          // A step without a recording keeps the earlier one.
           const file = participantId.replace(/-/g, '');
-          const done = await db.participant.updateMany({
-            where: { id: participantId, registeredAt: null },
+          const before = await db.participant.findUniqueOrThrow({
+            where: { id: participantId },
+            select: { registeredAt: true },
+          });
+          await db.participant.update({
+            where: { id: participantId },
             data: {
-              registeredAt: new Date(),
-              nameAudioPath: e.recorded ? recordingPath(this.render.recordFolder, file) : null,
+              registeredAt: before.registeredAt ?? new Date(),
+              ...(e.recorded
+                ? { nameAudioPath: recordingPath(this.render.recordFolder, file) }
+                : {}),
             },
           });
-          if (done.count > 0) {
+          if (before.registeredAt === null || e.recorded) {
             await db.domainEvent.create({
               data: {
                 type: 'PARTICIPANT_REGISTERED',

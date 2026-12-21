@@ -51,19 +51,26 @@ test('a host runs a quiz in the browser while callers play by phone', async ({ p
   await page.getByRole('link', { name: '+ חידון חדש' }).click();
   await page.getByLabel('כותרת', { exact: true }).fill(title);
   await page.getByLabel('נוסח השאלה', { exact: true }).fill('כמה זה שתיים ועוד שתיים?');
-  await page.getByLabel('תשובה 1', { exact: true }).fill('שלוש');
-  await page.getByLabel('תשובה 2', { exact: true }).fill('ארבע');
-  await page.getByRole('button', { name: 'סימון תשובה 2 כנכונה' }).click();
+  // The right answer and the wrong ones each have a place; the keys are mixed on saving.
+  await page.getByLabel('התשובה הנכונה', { exact: true }).fill('ארבע');
+  await page.getByLabel('תשובה שגויה 1', { exact: true }).fill('שלוש');
   await page.getByRole('button', { name: '+ שאלה' }).click();
   await page.getByLabel('נוסח השאלה', { exact: true }).fill('כמה ימים בשבוע?');
-  await page.getByLabel('תשובה 1', { exact: true }).fill('שבעה');
-  await page.getByLabel('תשובה 2', { exact: true }).fill('שמונה');
-  await page.getByRole('button', { name: '+ תשובה' }).click();
-  await page.getByLabel('תשובה 3', { exact: true }).fill('חמישה');
-  await expect(page.getByText('לתשובה שבעה, הקישו 1.')).toBeVisible(); // the caller preview
+  await page.getByLabel('התשובה הנכונה', { exact: true }).fill('שבעה');
+  await page.getByLabel('תשובה שגויה 1', { exact: true }).fill('שמונה');
+  await page.getByRole('button', { name: '+ תשובה שגויה' }).click();
+  await page.getByLabel('תשובה שגויה 2', { exact: true }).fill('חמישה');
+  await expect(page.getByText('הקישו את תשובתכם.')).toBeVisible(); // the caller preview
   await shot(page, '02-editor');
   await page.getByRole('button', { name: 'שמירה' }).click();
   await expect(page).toHaveURL(/\/quizzes\/[0-9a-f-]{36}$/);
+  // Where the mix put the right answers.
+  const quiz = (await (
+    await page.request.get(`/api/quizzes/${page.url().split('/').pop()}`)
+  ).json()) as { questions: { options: string[]; correctOption: number }[] };
+  expect(quiz.questions.map((x) => x.options[x.correctOption - 1])).toEqual(['ארבע', 'שבעה']);
+  const right = quiz.questions.map((x) => String(x.correctOption));
+  const wrongKey = (n: number) => (right[n] === '1' ? '2' : '1');
 
   // Start it from the list.
   await page.getByRole('link', { name: '→ החידונים שלי' }).click();
@@ -84,26 +91,31 @@ test('a host runs a quiz in the browser while callers play by phone', async ({ p
   for (const digit of pin)
     await expect(screen.getByText(digit, { exact: true }).first()).toBeVisible();
 
-  // Three callers dial in. Two know the answers (key 2, then key 1); one always presses 1.
+  // Three callers dial in. Two know the answers; one always gets them wrong.
   const callers = ['0521111111', '0522222222', '0523333333'].map((phone, i) =>
-    playCaller(new FakePhone({ baseUrl: API_URL, token: TOKEN, phone }), pin, (heard) =>
-      i === 2 ? '1' : heard.includes('כמה ימים') ? '1' : '2',
+    playCaller(new FakePhone({ baseUrl: API_URL, token: TOKEN, phone }), pin, (_heard, n) =>
+      i === 2 ? wrongKey(n) : right[n]!,
     ),
   );
   await expect.poll(async () => (await state()).connectedCalls).toBe(3);
-  await expect(screen.getByText('052-111-1111')).toBeVisible(); // joins appear on the projector
+  await expect(screen.getByText('052-111-1111').first()).toBeVisible(); // joins appear on the projector
+  // The host's waiting room lists everyone who joined.
+  await expect(page.getByText('חדר ההמתנה')).toBeVisible();
+  for (const n of ['052-111-1111', '052-222-2222', '052-333-3333'])
+    await expect(page.getByText(n)).toBeVisible();
   await shot(screen, '03-lobby');
   await shot(page, '04-control-lobby');
 
-  // Question 1: everyone answers, the host closes it, then reveals the answer.
+  // Question 1: everyone answers; once the host closes it, the answer and percentages show.
   await page.getByRole('button', { name: '▶ פתיחת שאלה 1' }).click();
   await expect(screen.getByRole('heading', { name: 'כמה זה שתיים ועוד שתיים?' })).toBeVisible();
   await expect.poll(async () => (await state()).answered).toBe(3);
+  await expect(screen.getByText('ענה/תה').first()).toBeVisible(); // answers pop up on the side
+  await expect(screen.getByText('✓ נכונה')).toHaveCount(0); // not while the question is open
   await shot(screen, '05-question-open');
   await page.getByRole('button', { name: '■ סגירת השאלה עכשיו' }).click();
-  await expect(screen.getByText('✓ נכונה')).toHaveCount(0); // not until the host reveals it
-  await page.getByRole('button', { name: '✓ הצגת התשובה הנכונה' }).click();
   await expect(screen.getByText('✓ נכונה')).toBeVisible();
+  await expect(screen.getByText('67%')).toBeVisible(); // two of three pressed the right key
   await expect(screen.getByRole('heading', { name: 'מובילים' })).toBeVisible();
   await shot(screen, '06-revealed');
   await shot(page, '07-control-revealed');

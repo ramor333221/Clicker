@@ -5,7 +5,10 @@
     "BUILD_STANDALONE",
     "API_URL",
     "NEXT_PUBLIC_DIAL_NUMBER",
-    "NEXT_PUBLIC_SOCKET_URL"
+    "NEXT_PUBLIC_SOCKET_URL",
+    "NEXT_PUBLIC_LIVE_MODE",
+    "VERCEL",
+    "VERCEL_ENV"
   ],
   "tasks": {
     "build": {

@@ -1,0 +1,73 @@
+'use client';
+
+import { useState } from 'react';
+import { api } from '@/lib/api';
+import { ADMIN_CHANGED_EVENT, useMe } from '@/lib/me';
+import type { GameSnapshot } from '@/lib/types';
+import { ContactLine } from './Contact';
+import { Button } from './ui';
+
+const day = new Intl.DateTimeFormat('he-IL', { dateStyle: 'medium' });
+
+type Approval = Pick<GameSnapshot, 'approval' | 'approvedUntil'>;
+
+/** Callers may join and the host may run the game: approved, and the 30 days have not run out. */
+export function isPlayable(g: Approval, now: number = Date.now()): boolean {
+  return (
+    g.approval === 'APPROVED' &&
+    (g.approvedUntil === null || new Date(g.approvedUntil).getTime() > now)
+  );
+}
+
+/** Until when an approved game may be played, for a small label; null when there is no limit. */
+export function approvalLabel(g: Approval): string | null {
+  if (g.approval === 'PENDING') return 'ממתין לאישור';
+  if (g.approval === 'REJECTED') return 'נדחה';
+  if (!g.approvedUntil) return null;
+  return isPlayable(g) ? `מאושר עד ${day.format(new Date(g.approvedUntil))}` : 'פג תוקף האישור';
+}
+
+/**
+ * Shown on a game that cannot run yet: it waits for the admin, or its approval ran out. The admin
+ * approves it right here; the page picks up the change on its next update.
+ */
+export function ApprovalNotice({ game }: { game: Pick<GameSnapshot, 'id'> & Approval }) {
+  const isAdmin = useMe()?.isAdmin === true;
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const expired = game.approval === 'APPROVED';
+
+  async function approve() {
+    setBusy(true);
+    setErr(null);
+    try {
+      await api(`/api/admin/games/${game.id}/approve`, { method: 'POST' });
+      window.dispatchEvent(new Event(ADMIN_CHANGED_EVENT));
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div
+      role="status"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border-2 border-sun bg-[#FFF8E6] px-6 py-4"
+    >
+      <span>
+        <strong>{expired ? 'תוקף האישור של המשחק פג.' : 'המשחק ממתין לאישור המנהל.'}</strong>{' '}
+        {expired
+          ? 'עד שהמנהל יחדש אותו, המתקשרים לא יוכלו להצטרף ואי אפשר להמשיך.'
+          : 'עד לאישור, המתקשרים לא יוכלו להצטרף עם הקוד. הדף יתעדכן לבד כשיאושר.'}
+        {err && <span className="block text-danger">{err}</span>}
+        {!isAdmin && <ContactLine className="mt-1 !text-start" />}
+      </span>
+      {isAdmin && (
+        <Button tone="mint" disabled={busy} onClick={() => void approve()}>
+          {expired ? 'חידוש ל-30 יום' : '✓ אישור ל-30 יום'}
+        </Button>
+      )}
+    </div>
+  );
+}

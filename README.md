@@ -41,7 +41,7 @@ cp .env.example .env              # then fill in the secrets
 pnpm install
 docker compose up -d postgres     # database only, on localhost:5433
 pnpm --filter @klikerim/api prisma:deploy
-HOST_PASSWORD='…' pnpm --filter @klikerim/api host:create you@example.com   # a dashboard login
+HOST_PASSWORD='…' pnpm --filter @klikerim/api host:create you@example.com --admin   # the admin login
 pnpm dev                          # API on :3001, dashboard on :3000
 ```
 
@@ -51,6 +51,16 @@ has a **מסך להקרנה** (projector) button that opens the big-screen view 
 
 `host:create` runs the built API (`pnpm --filter @klikerim/api build` first). Without
 `HOST_PASSWORD` it asks for the password; running it again for the same email changes it.
+
+**Accounts and approvals.** The `--admin` account manages everything. Others join from the
+**הרשמה** (sign-up) link on the login page, or the admin adds them on the **ניהול** page. A new
+sign-up waits until the admin approves it. Every game a non-admin opens also waits: until the admin
+approves it, callers cannot join with its PIN and it cannot be run. An approval lasts 30 days and
+can be renewed. Within those 30 days the host can open the same quiz again (to start over after a
+problem) without waiting: the new game gets the same end date. The admin sees and runs every host's quizzes, games and callers, can block or
+delete accounts (blocking ends their running games at once), and is the only one who can switch
+safe mode. A badge on **ניהול** counts what waits. With `RESEND_API_KEY` and `ADMIN_NOTIFY_EMAIL`
+set, the admin also gets an email for each request ([Resend](https://resend.com), free tier).
 
 Whole stack in containers: `docker compose up --build`, then open http://localhost:8080.
 
@@ -71,6 +81,12 @@ Whole stack in containers: `docker compose up --build`, then open http://localho
   can be played again from scratch.
 - **Score check** (a game's results page, **בדיקת תקינות הניקוד**): compares each saved score with
   a fresh sum of the answers and with a replay of the audit log, and can rebuild the scores.
+
+## Running on Vercel (free, no card)
+
+The API and phone line run as a Vercel function, the dashboard as a Vercel site, and the data in
+a free Neon database. Live screens refresh every 1.5 s instead of using a socket. Setup, deploy
+and backups: [docs/vercel.md](docs/vercel.md).
 
 ## Security and emergencies
 

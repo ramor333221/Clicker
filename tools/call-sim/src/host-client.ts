@@ -6,10 +6,11 @@ export class HostClient {
 
   constructor(private readonly baseUrl: string) {}
 
-  async login(email: string, password: string): Promise<void> {
+  /** `ip` is sent as X-Forwarded-For, so tests can log in more often than the per-address limit. */
+  async login(email: string, password: string, ip?: string): Promise<void> {
     const res = await fetch(`${this.baseUrl}/api/auth/login`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...(ip ? { 'x-forwarded-for': ip } : {}) },
       body: JSON.stringify({ email, password }),
     });
     if (!res.ok) throw new HostError(res.status, await res.text());
@@ -87,4 +88,14 @@ export interface GameSnapshot {
     hasRecording: boolean;
   }[];
   recentJoins: string[];
+  lobby: {
+    participantId: string;
+    name: string;
+    onCall: boolean;
+    hasRecording: boolean;
+    joinedAt: string;
+  }[];
+  activity: { id: string; kind: 'join' | 'answer'; name: string; at: string }[];
+  fastest: { participantId: string; name: string; ms: number }[];
+  screenBoard: 'NONE' | 'TOP10' | 'ALL';
 }

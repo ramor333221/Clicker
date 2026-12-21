@@ -40,7 +40,7 @@ export async function startStack(env: Record<string, string> = {}): Promise<Stac
     JWT_SECRET: 'x'.repeat(32),
     PHONE_HASH_KEY: randomBytes(32).toString('base64'),
     PHONE_ENC_KEY: randomBytes(32).toString('base64'),
-    LOG_LEVEL: 'fatal',
+    LOG_LEVEL: process.env.TEST_LOG_LEVEL ?? 'fatal',
     IVR_RETRY_WINDOW_MS: String(RETRY_WINDOW_MS),
     // Simulated callers poll far faster than Yemot; the flood limit has its own tests.
     IVR_REQUESTS_PER_CALL_10S: '100000',
@@ -52,8 +52,12 @@ export async function startStack(env: Record<string, string> = {}): Promise<Stac
   const { PrismaService } = await import('../src/prisma/prisma.service');
   const { configureApp } = await import('../src/configure-app');
   const { ENV } = await import('../src/config/config.module');
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-  const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false });
+  const moduleRef = await Test.createTestingModule({
+    imports: [AppModule.for(process.env.RUNTIME === 'serverless' ? 'serverless' : 'server')],
+  }).compile();
+  const app = moduleRef.createNestApplication<NestExpressApplication>({
+    logger: process.env.TEST_LOG_LEVEL ? ['error'] : false,
+  });
   configureApp(app, app.get(ENV));
   await app.listen(0, '127.0.0.1');
   const { port } = app.getHttpServer().address() as AddressInfo;

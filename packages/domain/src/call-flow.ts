@@ -7,7 +7,14 @@ import type { CallStep, GameView, QuestionView } from './types';
 // Prompts: what the caller hears next, independent of any telephony provider.
 // ---------------------------------------------------------------------------
 
-export type Speech = { kind: 'text'; text: string } | { kind: 'number'; value: number };
+/** A short tone: `question` before each question, `saved` when an answer is saved. */
+export type Sound = 'question' | 'saved';
+
+export type Speech =
+  | { kind: 'text'; text: string }
+  | { kind: 'number'; value: number }
+  /** Played only where tones are switched on; otherwise left out. */
+  | { kind: 'sound'; sound: Sound };
 
 export type PromptAction =
   /** Read keypresses into a value. `base` is made unique per request by the caller of decideNext. */
@@ -49,8 +56,8 @@ export interface CallContext {
   /** True on a new call when the caller is already in `game` (redial after a drop). */
   rejoining: boolean;
   /**
-   * First-time callers record their name once. `file` names the recording (unique per caller).
-   * Absent or `needed: false` for known callers and hidden-number guests.
+   * Callers say their name each time they join a game, right after the PIN. `file` names the
+   * recording (unique per caller). Absent or `needed: false` for hidden-number guests.
    */
   registration?: { needed: boolean; file: string };
   /**
@@ -111,9 +118,10 @@ export function decideNext(ctx: CallContext): Decision {
     case 'ENTER_PIN':
       return onPin(ctx, call);
     case 'WAITING':
-      return waitingRoom(ctx, call, []);
+      return onWaitingKey(ctx, call);
     case 'HEARING_QUESTION':
-      return onQuestionHeard(ctx, call);
+      // Calls from before questions stopped being read aloud: go straight to the keypad.
+      return waitingRoom(ctx, call, []);
     case 'AWAITING_ANSWER':
       return onAnswer(ctx, call);
     case 'FINISHED':
@@ -139,30 +147,15 @@ function onNewCall(ctx: CallContext): Decision {
       effects: [],
     };
   }
-  if (ctx.registration?.needed) {
-    return {
-      prompt: {
-        speech: [text(he.welcome), text(he.sayName)],
-        action: {
-          type: 'record',
-          base: 'name',
-          file: ctx.registration.file,
-          maxSec: NAME_RECORD_SEC,
-        },
-      },
-      next: { ...fresh, step: 'RECORD_NAME' },
-      effects: [],
-    };
-  }
   return askPin(fresh, [text(he.welcome)]);
 }
 
-/** Registration never blocks joining: with or without a recording, the caller goes on to the PIN. */
+/** The name never blocks playing: with or without a recording, the caller goes on to the game. */
 function onNameRecorded(ctx: CallContext, call: CallSnapshot): Decision {
   // The telephony adapter turns a missing value into ''.
   const recorded = (ctx.input?.trim() ?? '') !== '';
-  const d = askPin(call, []);
-  return { ...d, effects: [{ type: 'REGISTER', recorded }] };
+  const d = call.sessionId ? waitingRoom(ctx, call, []) : askPin(call, []);
+  return { ...d, effects: [{ type: 'REGISTER', recorded }, ...d.effects] };
 }
 
 function askPin(call: CallSnapshot, prefix: Speech[]): Decision {
@@ -180,6 +173,21 @@ function onPin(ctx: CallContext, call: CallSnapshot): Decision {
   const game = ctx.game;
   if (game && game.status !== 'ENDED') {
     const joined: CallSnapshot = { ...call, sessionId: game.id, pinAttempts: 0 };
+    if (ctx.registration?.needed) {
+      return {
+        prompt: {
+          speech: [text(he.joined), text(he.sayName)],
+          action: {
+            type: 'record',
+            base: 'name',
+            file: ctx.registration.file,
+            maxSec: NAME_RECORD_SEC,
+          },
+        },
+        next: { ...joined, step: 'RECORD_NAME' },
+        effects: [{ type: 'JOIN', sessionId: game.id }],
+      };
+    }
     const d = waitingRoom(ctx, joined, [text(he.joined)]);
     return { ...d, effects: [{ type: 'JOIN', sessionId: game.id }, ...d.effects] };
   }
@@ -209,13 +217,14 @@ function waitingRoom(ctx: CallContext, call: CallSnapshot, prefix: Speech[]): De
 
   if (game.status === 'ENDED') return finalScore(ctx, call, prefix);
 
-  const q = game.currentQuestion;
-  if (game.status === 'QUESTION_OPEN' && q && !ctx.me.answeredCurrent && !missedDeadline(ctx, q)) {
-    return {
-      prompt: { speech: [...prefix, ...questionSpeech(q)], action: { type: 'continue' } },
-      next: { ...call, step: 'HEARING_QUESTION', questionId: q.id, questionHeardAt: null },
-      effects: [],
-    };
+  // The question and its answers are on the screen, not read aloud: a tone, then the keypad.
+  const q = openFor(ctx);
+  if (q && game.questionOpenedAt) {
+    const remainingMs = deadlineOf(game.questionOpenedAt, q) - ctx.now.getTime();
+    return askForKey({ ...call, questionHeardAt: game.questionOpenedAt }, q, remainingMs, [
+      ...prefix,
+      ...questionSpeech(q),
+    ]);
   }
 
   const firstWait = call.step !== 'WAITING' || prefix.length > 0;
@@ -230,26 +239,40 @@ function waitingRoom(ctx: CallContext, call: CallSnapshot, prefix: Speech[]): De
   };
 }
 
-/** The caller already heard this question (maybe on an earlier call) and their time ran out. */
-function missedDeadline(ctx: CallContext, q: QuestionView): boolean {
-  const heard = ctx.me.heardCurrentAt;
-  return !!heard && ctx.now.getTime() > deadlineOf(heard, q) + ANSWER_GRACE_MS;
+/** The open question this caller may still answer, or null. */
+function openFor(ctx: CallContext): QuestionView | null {
+  const g = ctx.game;
+  const q = g?.currentQuestion;
+  if (!g || !q || g.status !== 'QUESTION_OPEN' || !g.questionOpenedAt) return null;
+  if (ctx.me.answeredCurrent) return null;
+  return ctx.now.getTime() < deadlineOf(g.questionOpenedAt, q) ? q : null;
 }
 
-function deadlineOf(heardAt: Date, q: QuestionView): number {
-  return heardAt.getTime() + q.timeLimitSec * 1_000;
+function deadlineOf(openedAt: Date, q: QuestionView): number {
+  return openedAt.getTime() + q.timeLimitSec * 1_000;
 }
 
-function onQuestionHeard(ctx: CallContext, call: CallSnapshot): Decision {
-  const q = currentOpenQuestion(ctx, call);
-  if (!q || ctx.me.answeredCurrent) return waitingRoom(ctx, call, []);
-
-  // The caller's clock starts when playback ends on their own call (or earlier, if they heard it before).
-  const heardAt = ctx.me.heardCurrentAt ?? ctx.now;
-  const remainingMs = deadlineOf(heardAt, q) - ctx.now.getTime();
-  if (remainingMs <= 0) return waitingRoom(doneWithQuestion(ctx), call, [text(he.timeUp)]);
-
-  return askForKey({ ...call, questionHeardAt: heardAt }, q, remainingMs, [text(he.pressNow)]);
+/**
+ * A caller in the waiting room may press a key the moment the question shows on the screen,
+ * before the phone has caught up: it counts as their answer.
+ */
+function onWaitingKey(ctx: CallContext, call: CallSnapshot): Decision {
+  const input = ctx.input?.trim() ?? '';
+  const q = openFor(ctx);
+  if (
+    q &&
+    ctx.game?.questionOpenedAt &&
+    /^[1-4]$/.test(input) &&
+    Number(input) <= q.options.length
+  ) {
+    return onAnswer(ctx, {
+      ...call,
+      step: 'AWAITING_ANSWER',
+      questionId: q.id,
+      questionHeardAt: ctx.game.questionOpenedAt,
+    });
+  }
+  return waitingRoom(ctx, call, []);
 }
 
 function askForKey(
@@ -295,14 +318,14 @@ function onAnswer(ctx: CallContext, call: CallSnapshot): Decision {
     return askForKey(call, q, limitMs - answerMs, [text(he.invalidKey), text(he.pressNow)]);
   }
 
-  const isQuiz = game.mode === 'QUIZ';
-  const correct = isQuiz && key === q.correctOption;
-  const points = isQuiz ? scoreAnswer({ correct, answerMs, limitMs }) : 0;
-  const feedback: Speech[] = !isQuiz
-    ? [text(he.voteReceived)]
-    : correct
-      ? [text(he.correct), text(he.youEarned), num(points), text(he.points)]
-      : [text(he.wrong)];
+  // A survey question inside a quiz (no correct option) counts the vote but gives no points;
+  // so does a practice question. The caller is never told whether the answer was right: the
+  // screen shows that when the question closes.
+  const graded = game.mode === 'QUIZ' && q.correctOption !== null;
+  const scored = graded && !q.practice;
+  const correct = graded && key === q.correctOption;
+  const points = scored ? scoreAnswer({ correct, answerMs, limitMs }) : 0;
+  const feedback: Speech[] = [sound('saved'), text(graded ? he.answerReceived : he.voteReceived)];
 
   const d = waitingRoom(doneWithQuestion(ctx), call, feedback);
   return {
@@ -357,16 +380,19 @@ function finalScore(ctx: CallContext, call: CallSnapshot, prefix: Speech[]): Dec
   };
 }
 
+/** What a caller hears when a question opens: only a tone and "press your answer". */
 function questionSpeech(q: QuestionView): Speech[] {
-  const out: Speech[] = [text(he.question), num(q.position), text(q.text)];
-  q.options.forEach((label, i) => {
-    out.push(text(he.forAnswer), text(label), text(he.press), num(i + 1));
-  });
-  return out;
+  return q.practice
+    ? [sound('question'), text(he.practiceQuestion), text(he.pressNow)]
+    : [sound('question'), text(he.pressNow)];
 }
 
 function text(t: string): Speech {
   return { kind: 'text', text: t };
+}
+
+function sound(name: Sound): Speech {
+  return { kind: 'sound', sound: name };
 }
 
 function num(value: number): Speech {

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { parseYemotResponse } from './parse-response';
 import {
   DEFAULT_RENDER_OPTIONS,
+  DEFAULT_SOUNDS,
   recordingPath,
   renderPrompt,
   renderSpeech,
@@ -133,6 +134,20 @@ describe('text helpers', () => {
   it('renders the technical-problem reply', () => {
     expect(renderTechnicalProblem(he.technicalProblem)).toBe(
       `id_list_message=t-${he.technicalProblem}&go_to_folder=hangup`,
+    );
+  });
+
+  it('plays tone files only where tones are switched on', () => {
+    const p: Prompt = {
+      speech: [
+        { kind: 'sound', sound: 'question' },
+        { kind: 'text', text: 'שאלה' },
+      ],
+      action: { type: 'continue' },
+    };
+    expect(renderPrompt(p, null)).toBe('id_list_message=t-שאלה');
+    expect(renderPrompt(p, null, { ...DEFAULT_RENDER_OPTIONS, sounds: DEFAULT_SOUNDS })).toBe(
+      'id_list_message=f-klikerim_sounds/question.t-שאלה',
     );
   });
 });

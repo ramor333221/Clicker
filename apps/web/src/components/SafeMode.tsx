@@ -1,7 +1,9 @@
 'use client';
 
+import { ask, tell } from './Dialog';
 import { useEffect, useState } from 'react';
 import { api, SAFE_MODE_EVENT } from '@/lib/api';
+import { useMe } from '@/lib/me';
 
 /** Switches safe mode and tells every part of the page that shows it. */
 export async function setSafeMode(on: boolean): Promise<void> {
@@ -26,15 +28,21 @@ export function useSafeMode(): boolean {
 
 /**
  * Shown across the top while safe mode is on: the phone line is closed and the dashboard is
- * read-only. The host switches it off here.
+ * read-only. The admin switches it off here.
  */
 export function SafeModeBanner() {
   const on = useSafeMode();
+  const isAdmin = useMe()?.isAdmin === true;
   const [busy, setBusy] = useState(false);
   if (!on) return null;
 
   async function off() {
-    if (!confirm('לכבות את המצב הבטוח? הקו ייפתח שוב למתקשרים.')) return;
+    const ok = await ask({
+      title: 'לכבות את המצב הבטוח?',
+      message: 'הקו ייפתח שוב למתקשרים.',
+      confirmText: 'כיבוי',
+    });
+    if (!ok) return;
     setBusy(true);
     await setSafeMode(false).catch(() => undefined);
     setBusy(false);
@@ -43,18 +51,20 @@ export function SafeModeBanner() {
   return (
     <div
       role="alert"
-      className="mx-auto mt-4 flex max-w-6xl flex-wrap items-center justify-between gap-3 rounded-3xl bg-danger px-6 py-3 text-white shadow-[0_6px_24px_rgba(200,60,40,0.25)]"
+      className="mx-auto mt-4 flex w-[calc(100%-2rem)] max-w-6xl flex-wrap items-center justify-between gap-3 rounded-3xl bg-danger px-6 py-3 text-white shadow-[0_6px_24px_rgba(200,60,40,0.25)]"
     >
       <span>
         <strong>מצב בטוח פעיל.</strong> הקו סגור למתקשרים, ואי אפשר לשנות דבר בלוח הבקרה.
       </span>
-      <button
-        onClick={() => void off()}
-        disabled={busy}
-        className="rounded-full bg-white px-4 py-1.5 text-sm font-medium text-danger transition hover:scale-105 disabled:opacity-60"
-      >
-        כיבוי מצב בטוח
-      </button>
+      {isAdmin && (
+        <button
+          onClick={() => void off()}
+          disabled={busy}
+          className="min-h-11 rounded-full bg-white px-4 py-1.5 text-sm font-medium text-danger transition hover:scale-105 disabled:opacity-60"
+        >
+          כיבוי מצב בטוח
+        </button>
+      )}
     </div>
   );
 }
@@ -65,21 +75,23 @@ export function SafeModeSwitch() {
   if (on) return null;
 
   async function turnOn() {
-    if (
-      !confirm(
-        'להפעיל מצב בטוח? הקו ייסגר מיד לכל המתקשרים, ולוח הבקרה יהיה לקריאה בלבד עד שתכבו אותו.',
-      )
-    ) {
-      return;
-    }
-    await setSafeMode(true).catch((e: Error) => alert(e.message));
+    const ok = await ask({
+      title: 'להפעיל מצב בטוח?',
+      message: 'הקו ייסגר מיד לכל המתקשרים, ולוח הבקרה יהיה לקריאה בלבד עד שתכבו אותו.',
+      confirmText: 'הפעלה',
+      danger: true,
+    });
+    if (!ok) return;
+    await setSafeMode(true).catch(
+      (e: Error) => void tell({ title: 'לא הצליח', message: e.message, tone: 'danger' }),
+    );
   }
 
   return (
     <button
       onClick={() => void turnOn()}
       title="סוגר את הקו ומקפיא את לוח הבקרה"
-      className="rounded-full px-4 py-2 text-sm text-danger hover:bg-[#FFF1EE]"
+      className="min-h-11 rounded-full px-4 py-2 text-sm text-danger hover:bg-[#FFF1EE]"
     >
       מצב בטוח
     </button>

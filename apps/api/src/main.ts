@@ -16,7 +16,10 @@ if (process.env.NODE_ENV !== 'production' && existsSync(rootEnv)) {
 }
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
+  const runtime = process.env.RUNTIME === 'serverless' ? 'serverless' : 'server';
+  const app = await NestFactory.create<NestExpressApplication>(AppModule.for(runtime), {
+    bufferLogs: true,
+  });
   app.useLogger(app.get(Logger));
   const env = app.get<Env>(ENV);
   configureApp(app, env);

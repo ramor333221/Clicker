@@ -1,16 +1,25 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
+import { AccessibilityMenu } from '@/components/AccessibilityMenu';
+import { DialogHost } from '@/components/Dialog';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'קליקרים',
+  title: 'Clicker · חידונים וסקרים בטלפון',
   description: 'חידונים וסקרים חיים מכל טלפון',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="he" dir="rtl">
-      <body className="min-h-screen bg-mist text-ink antialiased">{children}</body>
+      <body className="min-h-screen bg-mist text-ink antialiased">
+        <a href="#main" className="skip-link">
+          דילוג לתוכן
+        </a>
+        <AccessibilityMenu />
+        {children}
+        <DialogHost />
+      </body>
     </html>
   );
 }

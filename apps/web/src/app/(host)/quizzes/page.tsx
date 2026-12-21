@@ -1,10 +1,13 @@
 'use client';
 
+import { ask } from '@/components/Dialog';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Button, ButtonLink, Card, ErrorNote, ModePill, Spinner } from '@/components/ui';
-import { api } from '@/lib/api';
+import { approvalLabel } from '@/components/Approval';
+import { TrashIcon } from '@/components/Icons';
+import { api, ApiError } from '@/lib/api';
 import type { GameSummary, QuizSummary } from '@/lib/types';
 
 export default function QuizzesPage() {
@@ -21,6 +24,33 @@ export default function QuizzesPage() {
       () => undefined,
     );
   }, []);
+
+  /** Deletes a quiz with all its past games and results, after asking. */
+  async function remove(q: QuizSummary) {
+    const ok = await ask({
+      title: `למחוק את "${q.title}"?`,
+      message:
+        q.gameCount > 0
+          ? `גם ${q.gameCount} המשחקים שלו וכל התוצאות יימחקו. אי אפשר לבטל.`
+          : 'אי אפשר לבטל.',
+      confirmText: 'מחיקה',
+      danger: true,
+    });
+    if (!ok) return;
+    setError(null);
+    try {
+      await api(`/api/quizzes/${q.id}`, { method: 'DELETE' });
+      setQuizzes((all) => all?.filter((x) => x.id !== q.id) ?? null);
+    } catch (e) {
+      setError(
+        e instanceof ApiError && e.status === 409
+          ? `יש משחק פתוח של "${q.title}". סיימו אותו קודם, ואז אפשר למחוק.`
+          : e instanceof Error
+            ? e.message
+            : String(e),
+      );
+    }
+  }
 
   async function start(quizId: string) {
     setStarting(quizId);
@@ -54,17 +84,24 @@ export default function QuizzesPage() {
             {live.map((g) => (
               <li
                 key={g.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-full bg-mist px-5 py-2"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-[28px] bg-mist px-5 py-2"
               >
-                <span className="flex items-center gap-3">
+                <span className="flex flex-wrap items-center gap-3">
                   <span className="animate-pulse-dot h-2.5 w-2.5 rounded-full bg-mint" />
                   {g.title}
                   <span className="font-display text-ink-soft" dir="ltr">
                     {g.pin}
                   </span>
+                  {g.owner && <span className="text-sm text-ink-soft">· {g.owner}</span>}
+                  {approvalLabel(g) && (
+                    <span className="rounded-full bg-sun/60 px-3 py-0.5 text-xs">
+                      {approvalLabel(g)}
+                    </span>
+                  )}
                 </span>
                 <ButtonLink href={`/games/${g.id}`} tone="mint">
                   המשך ניהול
+                  <span className="sr-only"> של {g.title}</span>
                 </ButtonLink>
               </li>
             ))}
@@ -85,23 +122,24 @@ export default function QuizzesPage() {
         </Card>
       )}
 
-      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {quizzes?.map((q) => (
           <Card key={q.id} className="animate-rise-in flex flex-col gap-4">
             <div className="flex items-start justify-between gap-2">
               <Link
                 href={`/quizzes/${q.id}`}
-                className="font-display text-xl leading-snug hover:text-violet"
+                className="font-display flex min-h-11 items-center text-xl leading-snug hover:text-violet"
               >
                 {q.title}
               </Link>
               <ModePill mode={q.mode} />
             </div>
+            {q.owner && <p className="-mt-2 text-sm text-violet">של {q.owner}</p>}
             <p className="text-sm text-ink-soft">
               {q.questionCount} שאלות ·{' '}
               {q.gameCount === 0 ? 'עוד לא הופעל' : `הופעל ${q.gameCount} פעמים`}
             </p>
-            <div className="mt-auto flex gap-2">
+            <div className="mt-auto flex flex-wrap gap-2">
               <Button
                 tone="primary"
                 className="flex-1"
@@ -109,10 +147,22 @@ export default function QuizzesPage() {
                 onClick={() => start(q.id)}
               >
                 {starting === q.id ? 'פותחים…' : '▶ הפעלה'}
+                <span className="sr-only"> של {q.title}</span>
               </Button>
               <ButtonLink href={`/quizzes/${q.id}`} tone="ghost">
                 {q.gameCount > 0 ? 'צפייה' : 'עריכה'}
+                <span className="sr-only"> של {q.title}</span>
               </ButtonLink>
+              <button
+                type="button"
+                onClick={() => void remove(q)}
+                disabled={starting !== null}
+                title="מחיקת החידון"
+                aria-label={`מחיקת ${q.title}`}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-danger-line bg-white text-lg text-danger transition hover:bg-[#FFF1EE] disabled:opacity-50"
+              >
+                <TrashIcon />
+              </button>
             </div>
           </Card>
         ))}

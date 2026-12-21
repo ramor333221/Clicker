@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { api } from './api';
-import { SOCKET_URL } from './config';
+import { LIVE_MODE, POLL_MS, SOCKET_URL } from './config';
 import type { GameSnapshot, HostAction } from './types';
 
 export interface LiveGame {
@@ -20,6 +20,7 @@ export interface LiveGame {
 /**
  * Follows one game live: loads it over REST, then applies the snapshots the server pushes.
  * After any reconnect it reloads the full state, so it never shows stale numbers.
+ * In poll mode (serverless hosting) it reloads every POLL_MS instead, while the page is visible.
  */
 export function useGame(gameId: string): LiveGame {
   const [game, setGame] = useState<GameSnapshot | null>(null);
@@ -44,6 +45,30 @@ export function useGame(gameId: string): LiveGame {
   }, [gameId, accept]);
 
   useEffect(() => {
+    if (LIVE_MODE !== 'poll') return;
+    let stopped = false;
+    const tick = async () => {
+      if (document.visibilityState === 'visible') {
+        try {
+          accept(await api<GameSnapshot>(`/api/games/${gameId}`));
+          setError(null);
+          setConnected(true);
+        } catch (e) {
+          setError(e instanceof Error ? e.message : String(e));
+          setConnected(false);
+        }
+      }
+      if (!stopped) timer = setTimeout(() => void tick(), POLL_MS);
+    };
+    let timer = setTimeout(() => void tick(), 0);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [gameId, accept]);
+
+  useEffect(() => {
+    if (LIVE_MODE === 'poll') return;
     void reload();
     const socket: Socket = io(SOCKET_URL || undefined, {
       path: '/ws/socket.io',

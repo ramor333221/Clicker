@@ -1,8 +1,10 @@
 'use client';
 
 import { Suspense, useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Blobs } from '@/components/Blobs';
+import { OwnerFooter } from '@/components/OwnerFooter';
 import { Logo } from '@/components/Logo';
 import { Button, ErrorNote } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
@@ -25,12 +27,17 @@ function LoginForm() {
         next && next.startsWith('/') && !next.startsWith('//') ? next : '/quizzes',
       );
     } catch (err) {
+      const code = err instanceof ApiError ? err.code : undefined;
       setError(
         err instanceof ApiError && err.status === 429
           ? 'יותר מדי ניסיונות. נסו שוב בעוד דקה.'
           : err instanceof ApiError && err.status === 401
             ? 'האימייל או הסיסמה שגויים'
-            : 'משהו השתבש, נסו שוב',
+            : code === 'PENDING'
+              ? 'החשבון עדיין ממתין לאישור המנהל'
+              : code === 'BLOCKED'
+                ? 'החשבון חסום. פנו למנהל'
+                : 'משהו השתבש, נסו שוב',
       );
       setBusy(false);
     }
@@ -41,6 +48,11 @@ function LoginForm() {
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
+      {params.get('signed') === '1' && (
+        <p role="status" className="rounded-2xl bg-mint/30 px-4 py-3 text-center">
+          הבקשה נשלחה. תוכלו להיכנס אחרי שהמנהל יאשר אותה.
+        </p>
+      )}
       <label className="flex flex-col gap-1.5">
         <span className="px-2 text-sm text-ink-soft">אימייל</span>
         <input
@@ -69,23 +81,37 @@ function LoginForm() {
       <Button type="submit" big disabled={busy} className="mt-2">
         {busy ? 'נכנסים…' : 'כניסה'}
       </Button>
+      <p className="text-center text-sm text-ink-soft">
+        אין לכם חשבון?{' '}
+        <Link
+          href="/signup"
+          className="inline-flex min-h-11 min-w-11 items-center justify-center font-medium text-violet underline underline-offset-4"
+        >
+          הרשמה
+        </Link>
+      </p>
     </form>
   );
 }
 
 export default function LoginPage() {
   return (
-    <main className="flex min-h-screen items-center justify-center p-6">
+    <div className="flex min-h-screen flex-col items-center justify-center gap-6 px-4 py-6 sm:px-6">
       <Blobs />
-      <div className="animate-rise-in w-full max-w-md rounded-[48px] bg-white p-10 shadow-[0_20px_60px_rgba(75,50,184,0.15)]">
+      <main
+        id="main"
+        tabIndex={-1}
+        className="animate-rise-in mt-auto w-full max-w-md rounded-[48px] bg-white p-6 sm:p-10 shadow-[0_20px_60px_rgba(75,50,184,0.15)]"
+      >
         <div className="mb-8 flex flex-col items-center gap-3 text-center">
           <Logo />
-          <p className="text-ink-soft">כניסה ללוח הבקרה של המנחה</p>
+          <h1 className="text-ink-soft">כניסה ללוח הבקרה של המנחה</h1>
         </div>
         <Suspense>
           <LoginForm />
         </Suspense>
-      </div>
-    </main>
+      </main>
+      <OwnerFooter className="mt-auto" />
+    </div>
   );
 }

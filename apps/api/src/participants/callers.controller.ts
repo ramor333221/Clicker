@@ -13,14 +13,18 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  AddCallerSchema,
   BlockCallerSchema,
+  ImportCallersSchema,
   RenameCallerSchema,
+  type AddCaller,
   type BlockCaller,
+  type ImportCallers,
   type RenameCaller,
 } from '@klikerim/contracts';
 import { HostAuthGuard } from '../auth/auth.guard';
 import { CurrentHost } from '../auth/current-host.decorator';
-import type { HostSession } from '../auth/session.service';
+import type { Actor } from '../auth/actor';
 import { ZodPipe } from '../common/zod.pipe';
 import { CallersService } from './callers.service';
 
@@ -30,45 +34,61 @@ export class CallersController {
   constructor(private readonly callers: CallersService) {}
 
   @Get()
-  list(@CurrentHost() host: HostSession) {
-    return this.callers.list(host.hostId);
+  list(@CurrentHost() host: Actor) {
+    return this.callers.list(host);
+  }
+
+  /** One caller typed in by the host; also put into a game when `gameId` is given. */
+  @Post()
+  add(@CurrentHost() host: Actor, @Body(new ZodPipe(AddCallerSchema)) body: AddCaller) {
+    return this.callers.addOne(host, body);
+  }
+
+  /** A list of names and phone numbers, read from Excel or CSV in the browser. */
+  @Post('import')
+  @HttpCode(200)
+  importList(
+    @CurrentHost() host: Actor,
+    @Body(new ZodPipe(ImportCallersSchema)) body: ImportCallers,
+  ) {
+    return this.callers.importList(host, body);
   }
 
   @Patch(':id')
   rename(
-    @CurrentHost() host: HostSession,
+    @CurrentHost() host: Actor,
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodPipe(RenameCallerSchema)) body: RenameCaller,
   ) {
-    return this.callers.rename(host.hostId, id, body.displayName);
+    return this.callers.rename(host, id, body.displayName);
   }
 
   @Post(':id/block')
   @HttpCode(204)
   async block(
-    @CurrentHost() host: HostSession,
+    @CurrentHost() host: Actor,
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodPipe(BlockCallerSchema)) body: BlockCaller,
   ) {
-    await this.callers.block(host.hostId, id, body.note);
+    await this.callers.block(host, id, body.note);
   }
 
   @Delete(':id/block')
   @HttpCode(204)
-  async unblock(@CurrentHost() host: HostSession, @Param('id', ParseUUIDPipe) id: string) {
-    await this.callers.unblock(host.hostId, id);
+  async unblock(@CurrentHost() host: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    await this.callers.unblock(host, id);
   }
 
   @Delete(':id')
   @HttpCode(204)
-  async forget(@CurrentHost() host: HostSession, @Param('id', ParseUUIDPipe) id: string) {
-    await this.callers.forget(host.hostId, id);
+  async forget(@CurrentHost() host: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    await this.callers.forget(host, id);
   }
 
   @Get(':id/name.wav')
   @Header('Content-Type', 'audio/wav')
   @Header('Cache-Control', 'private, max-age=300')
-  async nameAudio(@CurrentHost() host: HostSession, @Param('id', ParseUUIDPipe) id: string) {
-    return new StreamableFile(await this.callers.nameAudio(host.hostId, id));
+  async nameAudio(@CurrentHost() host: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return new StreamableFile(await this.callers.nameAudio(host, id));
   }
 }

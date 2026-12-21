@@ -23,7 +23,7 @@ export function Button({
 }
 
 function buttonClass(tone: Tone, big: boolean, extra: string): string {
-  const size = big ? 'px-8 py-4 text-xl' : 'px-5 py-2.5 text-base';
+  const size = big ? 'px-8 py-4 text-xl' : 'min-h-11 px-5 py-2.5 text-base';
   return `font-display inline-flex items-center justify-center gap-2 rounded-full transition active:translate-y-0.5 active:shadow-none disabled:cursor-not-allowed disabled:opacity-50 ${size} ${tones[tone]} ${extra}`;
 }
 
@@ -67,7 +67,7 @@ export function Card({
   const bg = dark ? 'bg-midnight text-white' : 'bg-white';
   return (
     <div
-      className={`rounded-[32px] p-6 shadow-[0_10px_40px_rgba(75,50,184,0.10)] ${bg} ${className}`}
+      className={`rounded-[32px] p-4 sm:p-6 shadow-[0_10px_40px_rgba(75,50,184,0.10)] ${bg} ${className}`}
     >
       {children}
     </div>
@@ -119,8 +119,12 @@ export function ErrorNote({ children }: { children: ReactNode }) {
 
 export function Spinner() {
   return (
-    <div className="flex justify-center py-16" aria-label="טוען">
-      <span className="animate-hop font-display flex h-12 w-12 items-center justify-center rounded-2xl bg-sun text-2xl">
+    <div className="flex justify-center py-16" role="status">
+      <span className="sr-only">טוען…</span>
+      <span
+        aria-hidden="true"
+        className="animate-hop font-display flex h-12 w-12 items-center justify-center rounded-2xl bg-sun text-2xl"
+      >
         1
       </span>
     </div>

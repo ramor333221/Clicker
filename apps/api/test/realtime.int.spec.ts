@@ -12,7 +12,11 @@ const sockets: Socket[] = [];
 beforeAll(async () => {
   s = await startStack();
   await s.prisma.host.create({
-    data: { email: 'rt@example.com', passwordHash: await hashPassword('rt-password-123') },
+    data: {
+      email: 'rt@example.com',
+      role: 'ADMIN',
+      passwordHash: await hashPassword('rt-password-123'),
+    },
   });
   const res = await fetch(`${s.baseUrl}/api/auth/login`, {
     method: 'POST',
@@ -124,7 +128,20 @@ describe('live updates over Socket.IO', () => {
     });
     const q = await s.prisma.quiz.create({ data: { hostId: other.id, title: 't', mode: 'QUIZ' } });
     const g = await s.prisma.gameSession.create({ data: { quizId: q.id, pin: '777777' } });
-    const so = connect();
-    expect(await so.emitWithAck('watch', { gameId: g.id })).toEqual({ error: 'not_found' });
+    // As a regular host: the admin may watch every game.
+    await s.prisma.host.update({ where: { email: 'rt@example.com' }, data: { role: 'HOST' } });
+    try {
+      const so = connect();
+      expect(await so.emitWithAck('watch', { gameId: g.id })).toEqual({ error: 'not_found' });
+      const admin = await s.prisma.host.update({
+        where: { email: 'rt@example.com' },
+        data: { role: 'ADMIN' },
+      });
+      expect(admin.role).toBe('ADMIN');
+      const so2 = connect();
+      expect(await so2.emitWithAck('watch', { gameId: g.id })).toEqual({ ok: true });
+    } finally {
+      await s.prisma.host.update({ where: { email: 'rt@example.com' }, data: { role: 'ADMIN' } });
+    }
   });
 });

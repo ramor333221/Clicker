@@ -18,6 +18,8 @@ export const config = {
     '/games/:path*',
     '/history/:path*',
     '/callers/:path*',
+    '/help/:path*',
+    '/admin/:path*',
     '/screen/:path*',
   ],
 };

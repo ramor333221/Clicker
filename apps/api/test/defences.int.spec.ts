@@ -36,7 +36,11 @@ beforeAll(async () => {
     IVR_REQUESTS_PER_CALL_10S: '6',
   });
   await s.prisma.host.create({
-    data: { email: 'h@example.com', passwordHash: await hashPassword('host-password-1') },
+    data: {
+      email: 'h@example.com',
+      role: 'ADMIN',
+      passwordHash: await hashPassword('host-password-1'),
+    },
   });
   host = new HostClient(s.baseUrl);
   await host.login('h@example.com', 'host-password-1');

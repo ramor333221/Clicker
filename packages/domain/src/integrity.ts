@@ -11,6 +11,7 @@ export type LoggedEvent =
       answerMs: number;
     }
   | { type: 'QUESTION_VOIDED'; questionId: string }
+  | { type: 'ANSWERS_REGRADED'; questionId: string; points: Record<string, number> }
   | { type: 'QUESTION_OPENED'; questionId: string; chosen?: boolean }
   | { type: string };
 
@@ -37,6 +38,12 @@ export function replayScores(events: readonly LoggedEvent[]): Map<string, Replay
           ms: e.answerMs,
           voided: false,
         });
+      }
+    } else if (e.type === 'ANSWERS_REGRADED' && 'points' in e) {
+      // The host fixed the right answer: each answer to the question has its new points.
+      for (const [participantId, points] of Object.entries(e.points)) {
+        const a = answers.get(`${participantId}|${e.questionId}`);
+        if (a) a.points = points;
       }
     } else if (e.type === 'QUESTION_VOIDED' && 'questionId' in e) {
       for (const a of answers.values()) if (a.questionId === e.questionId) a.voided = true;

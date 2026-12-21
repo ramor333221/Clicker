@@ -50,7 +50,7 @@ describe('host login', () => {
     const cookie = sessionCookie(await login(EMAIL, PASSWORD, '10.0.3.1')).split(';')[0]!;
     const me = await fetch(`${s.baseUrl}/api/auth/me`, { headers: { cookie } });
     expect(me.status).toBe(200);
-    expect(await me.json()).toEqual({ email: EMAIL });
+    expect(await me.json()).toEqual({ email: EMAIL, name: null, isAdmin: false });
 
     expect((await fetch(`${s.baseUrl}/api/auth/me`)).status).toBe(401);
     const forged = await fetch(`${s.baseUrl}/api/auth/me`, {

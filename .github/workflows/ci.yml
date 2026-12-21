@@ -68,7 +68,7 @@ jobs:
           } >> "$GITHUB_ENV"
       - run: pnpm turbo run build
       - run: pnpm --filter @klikerim/api prisma:deploy
-      - run: node apps/api/dist/cli/create-host.js "$HOST_EMAIL"
+      - run: node apps/api/dist/cli/create-host.js "$HOST_EMAIL" --admin
       - name: Start API and dashboard
         run: |
           (cd apps/api && nohup node dist/main.js > ../../api.log 2>&1 &)

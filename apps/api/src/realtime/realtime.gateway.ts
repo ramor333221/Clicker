@@ -51,25 +51,40 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnMo
     this.unsubscribe?.();
   }
 
-  async handleConnection(client: Socket): Promise<void> {
+  handleConnection(client: Socket): Promise<void> {
+    // 'watch' may arrive before this check ends: it waits for it.
+    const auth = this.authenticate(client);
+    client.data.auth = auth;
+    return auth.then(() => undefined);
+  }
+
+  /** Reads the session cookie and the account; disconnects unless the account is active. */
+  private async authenticate(client: Socket): Promise<{ hostId: string; isAdmin: boolean } | null> {
     const token = readCookie(client.handshake.headers.cookie, SESSION_COOKIE);
     const session = await this.sessions.verify(token);
-    if (!session) {
+    const host = session
+      ? await this.prisma.host.findUnique({
+          where: { id: session.hostId },
+          select: { role: true, status: true },
+        })
+      : null;
+    if (!session || !host || host.status !== 'ACTIVE') {
       client.emit('unauthorized');
       client.disconnect(true);
-      return;
+      return null;
     }
-    client.data.hostId = session.hostId;
+    return { hostId: session.hostId, isAdmin: host.role === 'ADMIN' };
   }
 
   /** Joins the game's room and sends its current state at once. Ack: { ok } or { error }. */
   @SubscribeMessage('watch')
   async watch(@ConnectedSocket() client: Socket, @MessageBody() body: unknown) {
     const parsed = WatchSchema.safeParse(body);
-    const hostId = client.data.hostId as string | undefined;
-    if (!parsed.success || !hostId) return { error: 'bad_request' };
+    const who = await (client.data.auth as Promise<{ hostId: string; isAdmin: boolean } | null>);
+    if (!parsed.success || !who) return { error: 'bad_request' };
     const { gameId } = parsed.data;
-    const owned = await this.prisma.gameSession.count({ where: { id: gameId, quiz: { hostId } } });
+    const owner = who.isAdmin ? {} : { hostId: who.hostId };
+    const owned = await this.prisma.gameSession.count({ where: { id: gameId, quiz: owner } });
     if (owned === 0) return { error: 'not_found' };
 
     await client.join(room(gameId));

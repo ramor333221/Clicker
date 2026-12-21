@@ -2,7 +2,7 @@ import { FakePhone, HostClient, HostError, playCaller } from '@klikerim/call-sim
 import { prompts as he, scoreAnswer } from '@klikerim/domain';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { hashPassword } from '../src/auth/password';
-import { playback, startStack, TOKEN, type Stack } from './stack';
+import { playback, RETRY_WINDOW_MS, startStack, TOKEN, type Stack } from './stack';
 
 let s: Stack;
 let host: HostClient;
@@ -10,7 +10,11 @@ let host: HostClient;
 beforeAll(async () => {
   s = await startStack();
   await s.prisma.host.create({
-    data: { email: 'ivr@example.com', passwordHash: await hashPassword('ivr-test-password') },
+    data: {
+      email: 'ivr@example.com',
+      role: 'ADMIN',
+      passwordHash: await hashPassword('ivr-test-password'),
+    },
   });
   host = new HostClient(s.baseUrl);
   await host.login('ivr@example.com', 'ivr-test-password');
@@ -57,12 +61,11 @@ async function join(p: FakePhone, pin: string) {
 }
 
 /** From the waiting room: hears the open question, then is asked for a key. */
+/** The question is on the screen only: the phone plays a tone and goes to the keypad. */
 async function hearQuestion(p: FakePhone) {
   if (p.last?.read?.name.startsWith('w')) await p.timeout();
-  expect(p.last?.continues).toBe(true);
-  await playback();
-  await p.continue();
   expect(p.last?.read?.name).toMatch(/^ans\d+$/);
+  expect(p.heard).toContain(he.pressNow);
 }
 
 describe('security', () => {
@@ -95,12 +98,13 @@ describe('a whole quiz over the phone', () => {
 
     await g.act('OPEN_NEXT');
     for (const p of [fast, wrong, silent]) await hearQuestion(p);
-    expect(fast.transcript.join(' ')).toContain('שאלה אחת');
+    // The question and its answers are not read aloud.
+    expect(fast.transcript.join(' ')).not.toContain('שאלה אחת');
 
     await fast.press('2');
-    expect(fast.heard).toContain(he.correct);
+    expect(fast.heard).toContain(he.answerReceived);
     await wrong.press('1');
-    expect(wrong.heard).toContain(he.wrong);
+    expect(wrong.heard).toContain(he.answerReceived);
     await silent.timeout();
     expect(silent.heard).toContain(he.timeUp);
 
@@ -154,10 +158,80 @@ describe('a whole quiz over the phone', () => {
     expect(a).toMatchObject({ option: 3, points: 0 });
   });
 
+  it('a survey question inside a quiz counts the vote and leaves the score alone', async () => {
+    const quiz = await host.createQuiz({
+      title: 'מעורב',
+      mode: 'QUIZ',
+      questions: [
+        { text: 'מה דעתכם?', options: ['א', 'ב', 'ג'], correctOption: null, timeLimitSec: 20 },
+        { text: 'שאלת ידע', options: ['ד', 'ה'], correctOption: 1, timeLimitSec: 20 },
+      ],
+    });
+    const game = await host.startGame(quiz.id);
+    let version = game.version;
+    const act = async (action: 'OPEN_NEXT' | 'CLOSE' | 'END') => {
+      version = (await host.act(game.id, { action, version })).version;
+    };
+    const p = await join(phone('0501000011'), game.pin);
+    await act('OPEN_NEXT');
+    await hearQuestion(p);
+    await p.press('3');
+    expect(p.heard).toContain(he.voteReceived);
+    const vote = await s.prisma.answer.findFirstOrThrow({ where: { sessionId: game.id } });
+    expect(vote).toMatchObject({ option: 3, points: 0 });
+
+    await act('CLOSE');
+    await act('OPEN_NEXT');
+    await hearQuestion(p);
+    await p.press('1');
+    expect(p.heard).toContain(he.answerReceived);
+    const snap = await host.request<{ leaderboard: { score: number }[] }>(
+      'GET',
+      `/api/games/${game.id}`,
+    );
+    expect(snap.leaderboard[0]!.score).toBeGreaterThan(0);
+    const scored = await s.prisma.answer.findMany({ where: { sessionId: game.id } });
+    expect(scored.reduce((t, x) => t + x.points, 0)).toBe(snap.leaderboard[0]!.score);
+  });
+
+  it('a practice first question tells right or wrong and scores nothing', async () => {
+    const quiz = await host.createQuiz({
+      title: 'עם ניסיון',
+      mode: 'QUIZ',
+      questions: [
+        { text: 'ניסיון', options: ['א', 'ב'], correctOption: 1, timeLimitSec: 20, practice: true },
+        { text: 'אמיתית', options: ['ג', 'ד'], correctOption: 2, timeLimitSec: 20 },
+      ],
+    });
+    const game = await host.startGame(quiz.id);
+    let version = game.version;
+    const act = async (action: 'OPEN_NEXT' | 'CLOSE') => {
+      version = (await host.act(game.id, { action, version })).version;
+    };
+    const p = await join(phone('0501000012'), game.pin);
+    await act('OPEN_NEXT');
+    await hearQuestion(p);
+    expect(p.transcript.join(' ')).toContain(he.practiceQuestion);
+    await p.press('1');
+    expect(p.heard).toContain(he.answerReceived);
+    expect(await s.prisma.answer.findFirstOrThrow({ where: { sessionId: game.id } })).toMatchObject(
+      { option: 1, points: 0 },
+    );
+    await act('CLOSE');
+    const snap = await host.request<{ leaderboard: { score: number }[] }>(
+      'GET',
+      `/api/games/${game.id}`,
+    );
+    expect(snap.leaderboard[0]?.score ?? 0).toBe(0);
+  });
+
   it('runs a game with 30 scripted callers to the end', async () => {
     const g = await newGame();
     const callers = Array.from({ length: 30 }, (_, i) =>
-      playCaller(phone(`0502${String(i).padStart(6, '0')}`), g.pin, () => '2', { pollMs: 50 }),
+      playCaller(phone(`0502${String(i).padStart(6, '0')}`), g.pin, () => '2', {
+        pollMs: 50,
+        playbackMs: RETRY_WINDOW_MS + 50,
+      }),
     );
     await new Promise((r) => setTimeout(r, 1_500));
     await g.act('OPEN_NEXT');
@@ -206,23 +280,17 @@ describe('failures and retries', () => {
     expect(await s.prisma.answer.count({ where: { sessionId: g.id } })).toBe(1);
   });
 
-  it('does not mistake the end of a playback for a retry', async () => {
+  it('counts a key pressed in the waiting room as soon as the question is on the screen', async () => {
     const g = await newGame();
     const p = await join(phone('0501000022'), g.pin);
+    expect(p.last?.read?.name).toMatch(/^w/);
     await g.act('OPEN_NEXT');
-    await p.timeout();
-    expect(p.last?.continues).toBe(true);
-    const questionReply = p.lastRaw;
-
-    // A repeat faster than any playback is a network retry: same reply, clock not started.
-    expect(await p.retry()).toBe(questionReply);
-    const during = await s.prisma.callState.findUniqueOrThrow({ where: { apiCallId: p.callId } });
-    expect(during).toMatchObject({ step: 'HEARING_QUESTION', questionHeardAt: null });
-
-    // After the playback, the same request means "finished playing": now the key is asked for.
-    await playback();
-    await p.continue();
-    expect(p.last?.read?.name).toMatch(/^ans/);
+    // The phone has not caught up yet (still "waiting"), but the caller sees the screen.
+    await p.press('2');
+    expect(p.heard).toContain(he.answerReceived);
+    const a = await s.prisma.answer.findFirstOrThrow({ where: { sessionId: g.id } });
+    expect(a.option).toBe(2);
+    expect(a.points).toBeGreaterThan(900);
   });
 
   it('puts a caller who redials straight back into the game with the same score', async () => {
@@ -241,7 +309,7 @@ describe('failures and retries', () => {
     const again = phone('0501000030');
     await again.dialIn();
     expect(again.heard).toContain(he.welcomeBack);
-    expect(again.heard).toContain('שאלה שתיים');
+    expect(again.heard).toContain(he.pressNow);
     const after = await s.prisma.sessionParticipant.findFirstOrThrow({
       where: { sessionId: g.id },
     });
@@ -249,24 +317,26 @@ describe('failures and retries', () => {
     expect(await s.prisma.sessionParticipant.count({ where: { sessionId: g.id } })).toBe(1);
   });
 
-  it('does not give a redialling caller a fresh clock for a question they already heard', async () => {
+  it('runs every caller on the clock from the screen, also after redialling', async () => {
     const g = await newGame();
     const first = await join(phone('0501000031'), g.pin);
     await g.act('OPEN_NEXT');
     await hearQuestion(first);
+    const opened = (await s.prisma.gameSession.findUniqueOrThrow({ where: { id: g.id } }))
+      .questionOpenedAt!;
     const heardAt = (
       await s.prisma.callState.findUniqueOrThrow({ where: { apiCallId: first.callId } })
     ).questionHeardAt!;
+    expect(heardAt).toEqual(opened);
     await first.hangup();
 
+    await playback();
     const again = phone('0501000031');
     await again.dialIn();
-    await playback();
-    await again.continue();
     const second = await s.prisma.callState.findUniqueOrThrow({
       where: { apiCallId: again.callId },
     });
-    expect(second.questionHeardAt).toEqual(heardAt);
+    expect(second.questionHeardAt).toEqual(opened);
   });
 
   it('lets a hidden number play as a guest', async () => {
@@ -341,49 +411,15 @@ describe('failures and retries', () => {
 });
 
 describe('caller registration', () => {
-  it('records a first-time caller once, then recognises them by number', async () => {
+  it("never asks callers to say their name: names come from the host's list", async () => {
+    const g = await newGame();
     const p = phone('0507000001');
     await p.dial();
-    expect(p.heard).toContain(he.sayName);
-    expect(p.last?.read?.record).toMatchObject({ folder: 'klikerim_names', maxSec: 3 });
-    await p.record();
-    expect(p.last?.read?.name).toMatch(/^pin/);
-
-    const row = await s.prisma.participant.findFirstOrThrow({
-      where: { registeredAt: { not: null }, nameAudioPath: { not: null } },
-      orderBy: { registeredAt: 'desc' },
-    });
-    expect(row.nameAudioPath).toBe(`klikerim_names/${row.id.replace(/-/g, '')}.wav`);
-
-    const again = phone('0507000001');
-    await again.dial();
-    expect(again.heard).not.toContain(he.sayName);
-    expect(again.last?.read?.name).toMatch(/^pin/);
-    expect(
-      await s.prisma.domainEvent.count({
-        where: {
-          type: 'PARTICIPANT_REGISTERED',
-          payload: { path: ['participantId'], equals: row.id },
-        },
-      }),
-    ).toBe(1);
-  });
-
-  it('lets a caller who says nothing join anyway, without a recording', async () => {
-    const p = phone('0507000002');
-    await p.dial();
-    await p.record(true);
-    expect(p.last?.read?.name).toMatch(/^pin/);
-    const events = await s.prisma.domainEvent.findMany({
-      where: { type: 'PARTICIPANT_REGISTERED' },
-    });
-    const mine = events.find((e) => (e.payload as { recorded: boolean }).recorded === false);
-    expect(mine).toBeDefined();
-    const row = await s.prisma.participant.findUniqueOrThrow({
-      where: { id: (mine!.payload as { participantId: string }).participantId },
-    });
-    expect(row.registeredAt).not.toBeNull();
-    expect(row.nameAudioPath).toBeNull();
+    await p.press(g.pin, { sayName: false });
+    expect(p.heard).toContain(he.joined);
+    expect(p.heard).not.toContain(he.sayName);
+    expect(p.last?.read?.record ?? null).toBeNull();
+    expect(p.last?.read?.name).toMatch(/^w/);
   });
 
   it('never asks a hidden number for a name', async () => {

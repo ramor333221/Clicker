@@ -1,4 +1,12 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { AddCaller, ImportCallers, ImportCallersResult } from '@klikerim/contracts';
+import { normalisePhone } from '@klikerim/yemot';
+import { ownedBy, type Actor } from '../auth/actor';
 import { formatPhone } from './format-phone';
 import { PrismaService } from '../prisma/prisma.service';
 import { PhoneCrypto } from './phone-crypto';
@@ -16,11 +24,13 @@ export interface CallerRow {
   registeredAt: Date | null;
   games: number;
   lastPlayedAt: Date | null;
+  /** Admin only: the hosts this caller belongs to (on their list, or played in their games). */
+  hosts?: { id: string; name: string; callerName: string | null }[];
 }
 
 /**
- * Callers as one host sees them: everyone who joined one of the host's games. The host can name
- * them, play their recorded name, and delete them on request.
+ * Callers as one host sees them: everyone who joined one of the host's games (the admin sees every
+ * caller). The host can name them, play their recorded name, and delete them on request.
  */
 @Injectable()
 export class CallersService {
@@ -30,22 +40,26 @@ export class CallersService {
     private readonly files: YemotFiles,
   ) {}
 
-  async list(hostId: string): Promise<CallerRow[]> {
+  async list(actor: Actor): Promise<CallerRow[]> {
     const rows = await this.prisma.participant.findMany({
-      where: {
-        isGuest: false,
-        forgottenAt: null,
-        sessions: { some: { session: { quiz: { hostId } } } },
-      },
+      where: { isGuest: false, forgottenAt: null, ...seenBy(actor) },
       include: {
         sessions: {
-          where: { session: { quiz: { hostId } } },
-          select: { joinedAt: true },
+          where: actor.isAdmin ? {} : { session: { quiz: { hostId: actor.hostId } } },
+          select: { joinedAt: true, session: { select: { quiz: { select: { hostId: true } } } } },
           orderBy: { joinedAt: 'desc' },
         },
+        lists: { select: { hostId: true, displayName: true } },
       },
-      take: 2000,
+      take: 5000,
     });
+    const hostNames = actor.isAdmin
+      ? new Map(
+          (await this.prisma.host.findMany({ select: { id: true, name: true, email: true } })).map(
+            (h) => [h.id, h.name ?? h.email],
+          ),
+        )
+      : null;
     const hashes = rows.map((p) => p.phoneHash).filter((h): h is string => h !== null);
     const blocked = new Set(
       (
@@ -58,26 +72,164 @@ export class CallersService {
     return rows
       .map((p) => ({
         id: p.id,
-        displayName: p.displayName,
+        displayName: nameFor(p, actor.hostId),
         phone: this.phone(p.phoneEnc),
         hasRecording: p.nameAudioPath !== null,
         blocked: p.phoneHash !== null && blocked.has(p.phoneHash),
         registeredAt: p.registeredAt,
         games: p.sessions.length,
         lastPlayedAt: p.sessions[0]?.joinedAt ?? null,
+        ...(hostNames && {
+          hosts: [
+            ...new Set([
+              ...p.lists.map((l) => l.hostId),
+              ...p.sessions.map((x) => x.session.quiz.hostId),
+            ]),
+          ].map((id) => ({
+            id,
+            name: hostNames.get(id) ?? '',
+            callerName: p.lists.find((l) => l.hostId === id)?.displayName ?? null,
+          })),
+        }),
       }))
       .sort((a, b) => (b.lastPlayedAt?.getTime() ?? 0) - (a.lastPlayedAt?.getTime() ?? 0));
   }
 
-  async rename(hostId: string, id: string, displayName: string | null): Promise<CallerRow> {
-    await this.mine(hostId, id);
+  /**
+   * Adds or renames callers from the host's list (Excel/CSV: name + phone). A number already
+   * known gets the new name; a new number is created and shows up when it calls. Numbers not on
+   * any list can still join: they show as their number until the host names them.
+   */
+  async importList(actor: Actor, input: ImportCallers): Promise<ImportCallersResult> {
+    const result: ImportCallersResult = { added: 0, updated: 0, invalid: [] };
+    const seen = new Set<string>();
+    for (const [i, row] of input.rows.entries()) {
+      const phone = toLocalPhone(row.phone);
+      if (!phone) {
+        result.invalid.push({ row: i + 1, phone: row.phone });
+        continue;
+      }
+      const phoneHash = this.phones.hash(phone);
+      const { isNew } = await this.putOnList(actor, phone, row.name);
+      if (isNew) result.added++;
+      else if (!seen.has(phoneHash)) result.updated++;
+      seen.add(phoneHash);
+    }
+    await this.prisma.domainEvent.create({
+      data: {
+        type: 'CALLERS_IMPORTED',
+        payload: { hostId: actor.hostId, added: result.added, updated: result.updated },
+      },
+    });
+    return result;
+  }
+
+  /**
+   * One caller typed in by the host: added to their list (or renamed, if the number is known).
+   * With a game, the caller also joins it at once: they show in the waiting room until they call,
+   * and in the scores; when they call, they are already in.
+   */
+  async addOne(actor: Actor, input: AddCaller): Promise<{ id: string; added: boolean }> {
+    const phone = toLocalPhone(input.phone);
+    if (!phone) throw new BadRequestException('Invalid phone number');
+    const game = input.gameId
+      ? await this.prisma.gameSession.findFirst({
+          where: { id: input.gameId, quiz: ownedBy(actor) },
+        })
+      : null;
+    if (input.gameId && !game) throw new NotFoundException('Game not found');
+    if (game?.status === 'ENDED') throw new ConflictException('The game has ended');
+
+    const { participant: p, isNew } = await this.putOnList(actor, phone, input.name);
+    if (game) {
+      const joined = await this.prisma.sessionParticipant.createMany({
+        data: [{ sessionId: game.id, participantId: p.id }],
+        skipDuplicates: true,
+      });
+      await this.prisma.domainEvent.create({
+        data: {
+          sessionId: game.id,
+          type: 'PARTICIPANT_ADDED',
+          payload: { hostId: actor.hostId, participantId: p.id, joined: joined.count > 0 },
+        },
+      });
+    }
+    // Show the name (and the new player) at once on the game's screens.
+    const live = await this.prisma.sessionParticipant.findMany({
+      where: { participantId: p.id, session: { status: { not: 'ENDED' } } },
+      select: { sessionId: true },
+    });
+    for (const l of live) {
+      await this.prisma.$executeRaw`SELECT pg_notify('klikerim_game', ${l.sessionId})`;
+    }
+    return { id: p.id, added: isNew };
+  }
+
+  /**
+   * Puts a number on the host's own list under the host's name for it. Any host may list any
+   * number, also one already on another host's list: each list keeps its own name. The last name
+   * given also becomes the caller's default name, for hosts who have not named them.
+   */
+  private async putOnList(actor: Actor, phone: string, name: string | null) {
+    const phoneHash = this.phones.hash(phone);
+    const existing = await this.prisma.participant.findUnique({ where: { phoneHash } });
+    const participant = existing
+      ? await this.prisma.participant.update({
+          where: { id: existing.id },
+          data: { displayName: name, addedById: existing.addedById ?? actor.hostId },
+        })
+      : await this.prisma.participant.create({
+          data: {
+            phoneHash,
+            phoneEnc: this.phones.encrypt(phone),
+            displayName: name,
+            addedById: actor.hostId,
+          },
+        });
+    const key = { hostId: actor.hostId, participantId: participant.id };
+    const listed = await this.prisma.hostCaller.findUnique({
+      where: { hostId_participantId: key },
+    });
+    await this.prisma.hostCaller.upsert({
+      where: { hostId_participantId: key },
+      update: { displayName: name },
+      create: { ...key, displayName: name },
+    });
+    return { participant, isNew: !listed };
+  }
+
+  async rename(actor: Actor, id: string, displayName: string | null): Promise<CallerRow> {
+    await this.mine(actor, id);
     await this.prisma.$transaction([
       this.prisma.participant.update({ where: { id }, data: { displayName } }),
+      // The admin's rename is the caller's name everywhere: on every user's list too, so it shows
+      // in every game. A user's rename changes only their own list.
+      ...(actor.isAdmin
+        ? [
+            this.prisma.hostCaller.updateMany({
+              where: { participantId: id },
+              data: { displayName },
+            }),
+          ]
+        : []),
+      this.prisma.hostCaller.upsert({
+        where: { hostId_participantId: { hostId: actor.hostId, participantId: id } },
+        update: { displayName },
+        create: { hostId: actor.hostId, participantId: id, displayName },
+      }),
       this.prisma.domainEvent.create({
-        data: { type: 'PARTICIPANT_RENAMED', payload: { hostId, participantId: id } },
+        data: { type: 'PARTICIPANT_RENAMED', payload: { hostId: actor.hostId, participantId: id } },
       }),
     ]);
-    const row = (await this.list(hostId)).find((r) => r.id === id);
+    // The new name shows at once on the screens of the games this caller is in.
+    const live = await this.prisma.sessionParticipant.findMany({
+      where: { participantId: id, session: { status: { not: 'ENDED' } } },
+      select: { sessionId: true },
+    });
+    for (const { sessionId } of live) {
+      await this.prisma.$executeRaw`SELECT pg_notify('klikerim_game', ${sessionId})`;
+    }
+    const row = (await this.list(actor)).find((r) => r.id === id);
     if (!row) throw new NotFoundException('Caller not found');
     return row;
   }
@@ -87,8 +239,8 @@ export class CallersService {
    * results and other callers' ranks do not change. A later call from the same number starts
    * over as a new caller.
    */
-  async forget(hostId: string, id: string): Promise<void> {
-    const p = await this.mine(hostId, id);
+  async forget(actor: Actor, id: string): Promise<void> {
+    const p = await this.mine(actor, id);
     await this.prisma.$transaction([
       this.prisma.participant.update({
         where: { id },
@@ -100,16 +252,20 @@ export class CallersService {
           forgottenAt: new Date(),
         },
       }),
+      this.prisma.hostCaller.deleteMany({ where: { participantId: id } }),
       this.prisma.domainEvent.create({
-        data: { type: 'PARTICIPANT_FORGOTTEN', payload: { hostId, participantId: id } },
+        data: {
+          type: 'PARTICIPANT_FORGOTTEN',
+          payload: { hostId: actor.hostId, participantId: id },
+        },
       }),
     ]);
     if (p.nameAudioPath) await this.files.remove(p.nameAudioPath);
   }
 
   /** Blocks the caller's number: new calls from it hear "goodbye" and are hung up. */
-  async block(hostId: string, id: string, note: string | undefined): Promise<void> {
-    const p = await this.mine(hostId, id);
+  async block(actor: Actor, id: string, note: string | undefined): Promise<void> {
+    const p = await this.mine(actor, id);
     if (!p.phoneHash || !p.phoneEnc) throw new NotFoundException('This caller has no number');
     await this.prisma.$transaction([
       this.prisma.blockedNumber.upsert({
@@ -118,25 +274,25 @@ export class CallersService {
         create: { phoneHash: p.phoneHash, phoneEnc: p.phoneEnc, note: note ?? null },
       }),
       this.prisma.domainEvent.create({
-        data: { type: 'NUMBER_BLOCKED', payload: { hostId, participantId: id } },
+        data: { type: 'NUMBER_BLOCKED', payload: { hostId: actor.hostId, participantId: id } },
       }),
     ]);
   }
 
-  async unblock(hostId: string, id: string): Promise<void> {
-    const p = await this.mine(hostId, id);
+  async unblock(actor: Actor, id: string): Promise<void> {
+    const p = await this.mine(actor, id);
     if (!p.phoneHash) return;
     await this.prisma.$transaction([
       this.prisma.blockedNumber.deleteMany({ where: { phoneHash: p.phoneHash } }),
       this.prisma.domainEvent.create({
-        data: { type: 'NUMBER_UNBLOCKED', payload: { hostId, participantId: id } },
+        data: { type: 'NUMBER_UNBLOCKED', payload: { hostId: actor.hostId, participantId: id } },
       }),
     ]);
   }
 
   /** The caller's recorded name, as WAV audio. */
-  async nameAudio(hostId: string, id: string): Promise<Buffer> {
-    const p = await this.mine(hostId, id);
+  async nameAudio(actor: Actor, id: string): Promise<Buffer> {
+    const p = await this.mine(actor, id);
     if (!p.nameAudioPath) throw new NotFoundException('This caller has no recorded name');
     try {
       return await this.files.download(p.nameAudioPath);
@@ -147,14 +303,9 @@ export class CallersService {
   }
 
   /** A caller this host may see: one who joined at least one of the host's games. */
-  private async mine(hostId: string, id: string) {
+  private async mine(actor: Actor, id: string) {
     const p = await this.prisma.participant.findFirst({
-      where: {
-        id,
-        isGuest: false,
-        forgottenAt: null,
-        sessions: { some: { session: { quiz: { hostId } } } },
-      },
+      where: { id, isGuest: false, forgottenAt: null, ...seenBy(actor) },
     });
     if (!p) throw new NotFoundException('Caller not found');
     return p;
@@ -168,4 +319,34 @@ export class CallersService {
       return null;
     }
   }
+}
+
+/** A host sees callers on their list or who joined one of their games; the admin sees all. */
+function seenBy(actor: Actor) {
+  return actor.isAdmin
+    ? {}
+    : {
+        OR: [
+          { lists: { some: { hostId: actor.hostId } } },
+          { sessions: { some: { session: { quiz: { hostId: actor.hostId } } } } },
+        ],
+      };
+}
+
+/** The host's own name for the caller, else the last name anyone gave. */
+export function nameFor(
+  p: { displayName: string | null; lists?: { hostId: string; displayName: string | null }[] },
+  hostId: string,
+): string | null {
+  return p.lists?.find((l) => l.hostId === hostId)?.displayName ?? p.displayName;
+}
+
+/**
+ * A number from a list, as Yemot reports callers: 0XXXXXXXXX. Excel often drops the leading 0
+ * ("501234567"), and lists may use +972.
+ */
+export function toLocalPhone(raw: string): string | null {
+  const digits = raw.replace(/\D/g, '');
+  if (/^[1-9]\d{7,8}$/.test(digits)) return normalisePhone(`0${digits}`);
+  return normalisePhone(digits);
 }

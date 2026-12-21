@@ -3,7 +3,7 @@
  * strips characters its text format reserves.
  */
 export const he = {
-  welcome: 'ברוכים הבאים לקליקרים',
+  welcome: 'ברוכים הבאים לקליקר',
   welcomeBack: 'ברוכים השבים',
   sayName: 'אנא אמרו את שמכם לאחר הצליל',
   enterPin: 'הקישו את קוד המשחק בן שש הספרות',
@@ -14,15 +14,15 @@ export const he = {
   waiting: 'השאלה הבאה תתחיל בקרוב אנא הישארו על הקו',
   paused: 'הפסקה קצרה אנא הישארו על הקו',
   question: 'שאלה',
+  practiceQuestion: 'שאלת ניסיון',
   forAnswer: 'לתשובה',
   press: 'הקישו',
   pressNow: 'הקישו את תשובתכם',
   invalidKey: 'מקש לא תקין',
   timeUp: 'הזמן עבר',
-  correct: 'תשובה נכונה',
-  youEarned: 'צברתם',
+  /** After a quiz answer: never says whether it was right, only that it was saved. */
+  answerReceived: 'תשובתכם התקבלה',
   points: 'נקודות',
-  wrong: 'לא הפעם',
   voteReceived: 'הצבעתכם התקבלה',
   gameOver: 'המשחק הסתיים',
   youScored: 'צברתם',

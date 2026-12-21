@@ -14,6 +14,15 @@ export interface QuestionView {
   /** 1-based key of the correct option; null in a poll. */
   correctOption: number | null;
   timeLimitSec: number;
+  /** A practice round (a quiz's first question): right or wrong is told, no points. */
+  practice?: boolean;
+  /** Set on the first question of a part: its title and look (one of the contracts' PART_THEMES). */
+  part?: { title: string; theme: string } | null;
+  /**
+   * In a game: the part this question belongs to, in play order. number is 1-based; first is true
+   * on the question that opens the part (the projector shows its divider then).
+   */
+  inPart?: { title: string; theme: string; number: number; first: boolean } | null;
 }
 
 /** A game as the decision logic sees it, with timers already applied. */
@@ -23,6 +32,8 @@ export interface GameView {
   /** Effective status at `now`: an open question past its close time reads as QUESTION_CLOSED. */
   status: SessionStatus;
   currentQuestion: QuestionView | null;
+  /** When the current question appeared on the screen: every caller's clock starts here. */
+  questionOpenedAt: Date | null;
   questionCloseAt: Date | null;
 }
 

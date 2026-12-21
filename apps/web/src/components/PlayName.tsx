@@ -8,9 +8,12 @@ import { useEffect, useRef, useState } from 'react';
  */
 export function PlayName({
   participantId,
+  name,
   dark = false,
 }: {
   participantId: string;
+  /** Whose recording it is, for the button's label. */
+  name: string;
   dark?: boolean;
 }) {
   const audio = useRef<HTMLAudioElement | null>(null);
@@ -32,14 +35,14 @@ export function PlayName({
     }
   }
 
-  const label = state === 'error' ? 'ההקלטה לא זמינה' : 'השמעת השם המוקלט';
+  const label = state === 'error' ? `ההקלטה של ${name} לא זמינה` : `השמעת השם המוקלט של ${name}`;
   return (
     <button
       type="button"
       onClick={play}
       aria-label={label}
       title={label}
-      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm transition ${
+      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm transition ${
         state === 'error'
           ? 'bg-coral/30 text-danger'
           : state === 'playing'

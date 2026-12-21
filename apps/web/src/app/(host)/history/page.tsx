@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { DeleteGameButton } from '@/components/DeleteGame';
 import { Card, ErrorNote, ModePill, Spinner, StatusPill } from '@/components/ui';
 import { api } from '@/lib/api';
 import type { GameSummary } from '@/lib/types';
@@ -31,17 +32,27 @@ export default function HistoryPage() {
         <Card className="p-3">
           <ul className="flex flex-col">
             {games.map((g) => (
-              <li key={g.id}>
+              <li key={g.id} className="flex items-center gap-1">
                 <Link
                   href={g.status === 'ENDED' ? `/history/${g.id}` : `/games/${g.id}`}
-                  className="flex flex-wrap items-center gap-4 rounded-3xl px-5 py-4 transition hover:bg-mist"
+                  className="flex flex-1 flex-wrap items-center gap-4 rounded-3xl px-5 py-4 transition hover:bg-mist"
                 >
-                  <span className="font-display flex-1 text-lg">{g.title}</span>
+                  <span className="flex flex-1 flex-col">
+                    <span className="font-display text-lg">{g.title}</span>
+                    {g.owner && <span className="text-sm text-ink-soft">{g.owner}</span>}
+                  </span>
                   <ModePill mode={g.mode} />
                   <span className="text-sm text-ink-soft">{g.participants} משתתפים</span>
                   <span className="text-sm text-ink-soft">{fmt.format(new Date(g.createdAt))}</span>
                   <StatusPill status={g.status} />
                 </Link>
+                <DeleteGameButton
+                  compact
+                  id={g.id}
+                  title={g.title}
+                  running={g.status !== 'ENDED'}
+                  onDeleted={() => setGames((all) => all?.filter((x) => x.id !== g.id) ?? null)}
+                />
               </li>
             ))}
           </ul>

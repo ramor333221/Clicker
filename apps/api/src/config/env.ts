@@ -10,6 +10,8 @@ const optional = <T extends z.ZodTypeAny>(t: T) =>
 
 export const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  /** `server`: a long-running process. `serverless`: Vercel functions (no sockets, polling). */
+  RUNTIME: z.enum(['server', 'serverless']).default('server'),
   PORT: z.coerce.number().int().positive().default(3001),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   DATABASE_URL: z.string().url(),
@@ -18,6 +20,13 @@ export const EnvSchema = z.object({
   PHONE_HASH_KEY: base64Key,
   PHONE_ENC_KEY: base64Key,
   WEB_ORIGIN: z.string().url().default('http://localhost:3000'),
+  /** The number callers dial, shown on the projector (read by the dashboard at runtime). */
+  DIAL_NUMBER: optional(z.string().max(30)),
+  /**
+   * Short tones on the phone (question starts, answer saved). `on` needs the tone files on the
+   * Yemot system: `node infra/yemot/upload-tones.mjs` puts them there.
+   */
+  YEMOT_TONES: z.enum(['on', 'off']).default('off'),
   /** A repeat of the previous request within this time after a playback reply counts as a retry. */
   IVR_RETRY_WINDOW_MS: z.coerce.number().int().min(0).max(10_000).default(1_500),
   /** Yemot's web API, used to play and delete callers' recorded names. */
@@ -25,6 +34,11 @@ export const EnvSchema = z.object({
   /** Yemot system number and password. Optional: without them, recorded names cannot be played. */
   YEMOT_SYSTEM: optional(z.string().regex(/^\d+$/, 'digits only')),
   YEMOT_PASSWORD: optional(z.string()),
+  // --- Email to the admin when someone signs up or asks to open a game (Resend, optional) ---
+  /** Without it no email is sent; the dashboard still shows what waits for approval. */
+  RESEND_API_KEY: optional(z.string()),
+  ADMIN_NOTIFY_EMAIL: optional(z.string().email()),
+  MAIL_FROM: z.string().default('Klikerim <onboarding@resend.dev>'),
   // --- Defences on the phone line (see docs/security.md) ---
   /** New calls one number may make in 10 minutes; more are refused with a short message. */
   CALLS_PER_NUMBER_10MIN: z.coerce.number().int().min(1).default(20),
@@ -44,6 +58,7 @@ export const EnvSchema = z.object({
 });
 
 export type Env = z.infer<typeof EnvSchema>;
+export type Runtime = Env['RUNTIME'];
 
 /** Parses process.env once at start-up and fails fast with a readable message. */
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {

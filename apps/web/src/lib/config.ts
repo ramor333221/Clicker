@@ -1,6 +1,3 @@
-/** The phone number callers dial, shown on the projector. Set NEXT_PUBLIC_DIAL_NUMBER at build time. */
-export const DIAL_NUMBER = process.env.NEXT_PUBLIC_DIAL_NUMBER || '[מספר הקו]';
-
 /**
  * Where the realtime socket connects. Empty = this site (production, behind Caddy).
  * In development the API runs on its own port.
@@ -8,6 +5,14 @@ export const DIAL_NUMBER = process.env.NEXT_PUBLIC_DIAL_NUMBER || '[מספר ה�
 export const SOCKET_URL =
   process.env.NEXT_PUBLIC_SOCKET_URL ??
   (process.env.NODE_ENV === 'development' ? 'http://localhost:3001' : '');
+
+/**
+ * How live screens follow a game: `socket` (pushed updates, needs a long-running API) or `poll`
+ * (refresh every POLL_MS, for serverless hosting such as Vercel). Set at build time.
+ */
+export const LIVE_MODE: 'socket' | 'poll' =
+  process.env.NEXT_PUBLIC_LIVE_MODE === 'poll' ? 'poll' : 'socket';
+export const POLL_MS = 1_500;
 
 /** Answer-key colours, by key 1-4. */
 export const KEY_COLORS = ['#6C8CFF', '#FFC94D', '#3DDBB0', '#FF7A6B'] as const;

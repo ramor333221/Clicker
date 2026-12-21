@@ -45,11 +45,19 @@ export class FakePhone {
     return r.read?.record ? this.record() : r;
   }
 
-  /** Answers the pending read with keys. */
-  press(digits: string): Promise<ParsedResponse> {
+  /**
+   * Answers the pending read with keys. After a PIN that joins a game, says a name when asked,
+   * unless `sayName` is false (the test then answers the recording itself).
+   */
+  async press(digits: string, opts: { sayName?: boolean } = {}): Promise<ParsedResponse> {
     const read = this.requireRead();
     this.values[read.name] = digits;
-    return this.send();
+    const r = await this.send();
+    if (!(read.name.startsWith('pin') && r.read?.record) || opts.sayName === false) return r;
+    // Joined: the game asks for a name. Say it, and keep what was heard on both replies.
+    const after = await this.record();
+    this.last = { ...after, speech: [...r.speech, ...after.speech] };
+    return this.last;
   }
 
   /**

@@ -3,15 +3,26 @@
 /** Fired on window when safe mode is found on or switched; detail is whether it is on. */
 export const SAFE_MODE_EVENT = 'klk:safe-mode';
 
-/** Error from the API with its HTTP status and message. */
+/** Error from the API with its HTTP status, message and, for some refusals, a code. */
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly code?: string,
   ) {
     super(message);
   }
 }
+
+/** Hebrew text for the refusals a host can meet. */
+const CODE_TEXT: Record<string, string> = {
+  AWAITING_APPROVAL: 'המשחק ממתין לאישור המנהל',
+  APPROVAL_EXPIRED: 'תוקף האישור של המשחק פג. בקשו מהמנהל לחדש אותו',
+  REJECTED: 'המנהל לא אישר את המשחק',
+  ADMIN_ONLY: 'רק המנהל יכול לעשות זאת',
+  EMAIL_TAKEN: 'כבר יש חשבון עם האימייל הזה',
+  ADMIN_ACCOUNT: 'אי אפשר לשנות חשבון מנהל',
+};
 
 /**
  * Calls the API with the session cookie. A 401 sends the host to the login page,
@@ -28,7 +39,7 @@ export async function api<T>(
     ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
     cache: 'no-store',
   });
-  if (res.status === 401 && !path.startsWith('/api/auth/login')) {
+  if (res.status === 401 && path !== '/api/auth/login' && path !== '/api/auth/signup') {
     const next = encodeURIComponent(window.location.pathname);
     window.location.assign(`/login?next=${next}`);
     throw new ApiError(401, 'Not logged in');
@@ -48,7 +59,9 @@ export async function api<T>(
       window.dispatchEvent(new CustomEvent(SAFE_MODE_EVENT, { detail: true }));
       message = 'מצב בטוח פעיל: אי אפשר לשנות דבר עד שיכובה';
     }
-    throw new ApiError(res.status, message);
+    const known = code ? CODE_TEXT[code] : undefined;
+    if (known) message = known;
+    throw new ApiError(res.status, message, code);
   }
   return (text ? JSON.parse(text) : undefined) as T;
 }
