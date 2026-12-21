@@ -3,7 +3,7 @@
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { QuizEditor } from '@/components/QuizEditor';
-import { SideMenu } from '@/components/SideMenu';
+import { TopBar } from '@/components/TopBar';
 import { ErrorNote, Spinner } from '@/components/ui';
 import { api } from '@/lib/api';
 import type { QuizDetail } from '@/lib/types';
@@ -20,8 +20,8 @@ export default function EditQuizPage() {
 
   if (error) {
     return (
-      <div className="flex flex-col items-start gap-4">
-        <SideMenu />
+      <div className="flex flex-col gap-4">
+        <TopBar />
         <ErrorNote>{error}</ErrorNote>
       </div>
     );

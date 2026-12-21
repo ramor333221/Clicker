@@ -14,7 +14,6 @@ import {
 } from '@/lib/sound';
 import type { GameSnapshot } from '@/lib/types';
 import { isAsking } from '@/lib/use-game';
-import { SoundIcon } from './Icons';
 
 /** Plays the game's sounds as it moves on, and silences everything once it is over. */
 export function useScreenSounds(game: GameSnapshot | null, msLeft: number | null): void {
@@ -84,7 +83,7 @@ export function useScreenSounds(game: GameSnapshot | null, msLeft: number | null
  * The one sound button, on the control page: the computer that runs the game plays the sounds and
  * the tune (through the room's speakers). Browsers allow sound only after a click, so it starts off.
  */
-export function SoundButton() {
+export function useSoundSwitch() {
   const [on, setOn] = useState(false);
   useEffect(() => {
     // Coming from another game, the audio needs a moment to start again.
@@ -101,15 +100,7 @@ export function SoundButton() {
     }
     setOn(!on);
   }
-  return (
-    <button
-      type="button"
-      onClick={() => void toggle()}
-      className={`flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-medium transition hover:brightness-95 ${on ? 'border-2 border-lilac-line bg-white text-ink' : 'bg-sun text-midnight'}`}
-    >
-      <SoundIcon off={!on} className="text-xl" /> {on ? 'השתקת הצלילים' : 'הפעלת הצלילים'}
-    </button>
-  );
+  return { on, toggle: () => void toggle() };
 }
 
 /** Confetti over the whole screen for a few seconds. `burst` changes to fire again. */

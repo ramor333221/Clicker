@@ -271,7 +271,7 @@ export function QuestionFields({
       </div>
 
       {(onPart || (!locked && count > 1)) && (
-        <div className="-mx-2.5 flex flex-wrap items-center gap-x-2 border-t border-lilac-line/60 pt-3">
+        <div className="flex flex-wrap items-center gap-2 border-t border-lilac-line/60 pt-4">
           {!locked && count > 1 && kind !== 'trial' && (
             <>
               <Tool disabled={!canUp} onClick={() => onMove(-1)}>
@@ -538,7 +538,7 @@ function Tool({
       title={label}
       disabled={disabled}
       onClick={onClick}
-      className={`flex h-10 min-w-10 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2.5 text-sm transition disabled:opacity-35 ${danger ? 'text-danger enabled:hover:bg-[#FFF1EE]' : 'text-ink-soft enabled:hover:bg-haze enabled:hover:text-ink'}`}
+      className={`flex h-10 min-w-10 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2.5 text-sm transition disabled:opacity-35 ${label ? '' : danger ? 'bg-coral/15' : 'bg-violet/8'} ${danger ? 'text-danger enabled:hover:bg-coral/25' : 'text-ink enabled:hover:bg-haze'}`}
     >
       {children}
     </button>

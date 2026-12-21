@@ -15,7 +15,7 @@ export function QuestionStage({ game, msLeft }: { game: GameSnapshot; msLeft: nu
   const total = q.options.reduce((a, _, i) => a + (game.answerCounts[String(i + 1)] ?? 0), 0);
   const chip = 'rounded-full px-2.5 py-0.5 text-xs text-midnight';
   return (
-    <div className="m-auto flex w-full max-w-3xl flex-col gap-5 [@media(min-height:720px)]:gap-8">
+    <div className="flex w-full flex-col gap-4 [@media(min-height:720px)]:gap-6">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
           {q.inPart && (

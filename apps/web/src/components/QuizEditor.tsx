@@ -2,7 +2,6 @@
 
 import { ask } from '@/components/Dialog';
 import { CreateQuizSchema, FINAL_MESSAGE_MAX, type PartTheme } from '@klikerim/contracts';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode, type SVGProps } from 'react';
 import { api } from '@/lib/api';
@@ -23,10 +22,8 @@ import {
   PlusIcon,
   TrashIcon,
 } from './Icons';
-import { Logo } from './Logo';
-import { AccountChip } from './Nav';
 import { PART_LOOK, PART_THEMES } from './Parts';
-import { SideMenu } from './SideMenu';
+import { TopBar } from './TopBar';
 import { ErrorNote } from './ui';
 
 export interface Draft {
@@ -420,17 +417,13 @@ export function QuizEditor({ initial }: { initial?: QuizDetail }) {
         : { kind: 'question', text: q.text, options: q.options, poll, practice, n: sel + 1 };
   const kind = kindOf(q, sel);
   const solid =
-    'flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-medium transition disabled:opacity-60';
+    'flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-medium whitespace-nowrap transition disabled:opacity-60';
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 [@media(min-height:720px)]:gap-8">
       <h1 className="sr-only">{initial ? `עריכת חידון: ${title}` : 'חידון חדש'}</h1>
-      <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2">
-        <SideMenu />
-        <Link href="/quizzes" aria-label="Clicker, לדף הבית">
-          <Logo size={36} />
-        </Link>
-        <div className="flex min-w-0 flex-1 items-center justify-center gap-2">
+      <TopBar>
+        <div className="flex items-center justify-center">
           {step === 'questions' &&
             (locked ? (
               <span className="font-display truncate text-lg">{title}</span>
@@ -449,51 +442,7 @@ export function QuizEditor({ initial }: { initial?: QuizDetail }) {
               </button>
             ))}
         </div>
-        {step === 'questions' && (
-          <div className="flex flex-wrap items-center gap-2">
-            <span role="status" className="relative text-sm text-ink-soft empty:hidden">
-              {dirty ? (
-                'עוד לא נשמר'
-              ) : saved ? (
-                <>
-                  <CheckBurst size={36} />
-                  <span className="sr-only">נשמר</span>
-                </>
-              ) : null}
-            </span>
-            {initial && !locked && (
-              <button
-                type="button"
-                onClick={remove}
-                className={`${solid} text-danger hover:bg-[#FFF1EE]`}
-              >
-                <TrashIcon /> מחיקת החידון
-              </button>
-            )}
-            {locked && (
-              <button
-                type="button"
-                onClick={duplicate}
-                disabled={busy}
-                className={`${solid} bg-sun text-midnight hover:brightness-105`}
-              >
-                <CopyIcon /> עותק לעריכה
-              </button>
-            )}
-            {(!locked || dirty) && (
-              <button
-                type="button"
-                onClick={locked ? saveParts : save}
-                disabled={busy}
-                className={`${solid} bg-violet text-white hover:bg-violet-deep`}
-              >
-                <CheckIcon /> {busy ? 'שומרים…' : locked ? 'שמירת השינויים' : 'שמירת החידון'}
-              </button>
-            )}
-          </div>
-        )}
-        <AccountChip />
-      </header>
+      </TopBar>
 
       {step === 'title' ? (
         <TitleStep
@@ -525,10 +474,10 @@ export function QuizEditor({ initial }: { initial?: QuizDetail }) {
             </div>
           )}
 
-          <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 lg:grid-cols-[230px_minmax(0,1fr)_210px] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[250px_minmax(0,1fr)_260px] xl:gap-12 2xl:grid-cols-[280px_minmax(0,1fr)_300px] 2xl:gap-16">
+          <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 lg:grid-cols-[230px_minmax(0,1fr)_210px] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[290px_minmax(0,1fr)_260px] xl:gap-10 2xl:grid-cols-[300px_minmax(0,1fr)_300px] 2xl:gap-16">
             {/* The list: parts, questions, final message */}
             <section aria-label="השאלות" className="flex min-h-0 flex-col gap-4">
-              <ol className="relative flex min-h-0 flex-col gap-1 overflow-y-auto p-0.5">
+              <ol className="relative flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-0.5">
                 {questions.map((x, i) => {
                   const on = view === 'question' && i === sel;
                   const { Icon, badge, word, ink } = KIND[kindOf(x, i)];
@@ -589,18 +538,31 @@ export function QuizEditor({ initial }: { initial?: QuizDetail }) {
                 <div
                   role="group"
                   aria-label="הוספה לחידון"
-                  className="grid shrink-0 grid-cols-2 gap-x-1"
+                  className="grid shrink-0 grid-cols-2 gap-2"
                 >
-                  <Add Icon={KIND.quiz.Icon} onClick={() => addQuestion(false)}>
+                  <Add
+                    Icon={KIND.quiz.Icon}
+                    badge={KIND.quiz.badge}
+                    onClick={() => addQuestion(false)}
+                  >
                     שאלת חידון
                   </Add>
-                  <Add Icon={KIND.poll.Icon} onClick={() => addQuestion(true)}>
+                  <Add
+                    Icon={KIND.poll.Icon}
+                    badge={KIND.poll.badge}
+                    onClick={() => addQuestion(true)}
+                  >
                     שאלת סקר
                   </Add>
-                  <Add Icon={LayersIcon} onClick={addPart}>
+                  <Add Icon={LayersIcon} badge="bg-coral text-midnight" onClick={addPart}>
                     חלק חדש
                   </Add>
-                  <Add Icon={KIND.trial.Icon} onClick={addTrial} disabled={hasTrial}>
+                  <Add
+                    Icon={KIND.trial.Icon}
+                    badge={KIND.trial.badge}
+                    onClick={addTrial}
+                    disabled={hasTrial}
+                  >
                     {hasTrial ? 'יש ניסיון' : 'שאלת ניסיון'}
                   </Add>
                 </div>
@@ -626,7 +588,7 @@ export function QuizEditor({ initial }: { initial?: QuizDetail }) {
             {/* What is being edited. Its colour tells a poll or a trial question from a quiz one. */}
             <section
               aria-label="עריכה"
-              className={`mx-auto max-h-full min-h-0 w-full max-w-2xl self-start overflow-y-auto rounded-3xl p-5 shadow-[0_6px_28px_rgba(75,50,184,0.08)] sm:p-7 ${view === 'question' ? KIND[kind].tint : 'bg-white'}`}
+              className={`mx-auto max-h-full min-h-0 w-full max-w-2xl self-center overflow-y-auto rounded-3xl p-5 shadow-[0_6px_28px_rgba(75,50,184,0.08)] sm:p-7 ${view === 'question' ? KIND[kind].tint : 'bg-white'}`}
             >
               <div className="flex flex-col gap-5">
                 {view === 'end' ? (
@@ -667,28 +629,77 @@ export function QuizEditor({ initial }: { initial?: QuizDetail }) {
             </section>
 
             {/* What the participants will see, and what they hear. */}
-            <aside
-              aria-label="תצוגה מקדימה"
-              className="flex min-h-0 flex-col gap-6 overflow-y-auto"
-            >
-              <section className="flex shrink-0 flex-col gap-3">
-                <h2 className="flex items-center gap-2 text-sm font-medium">
-                  <EyeIcon className="text-lg text-violet" /> מה המשתתפים יראו
-                </h2>
-                <ScreenDemo demo={demo} />
-              </section>
-              {view === 'question' && (
-                <section className="flex shrink-0 flex-col gap-1.5">
+            <aside aria-label="תצוגה מקדימה ושמירה" className="flex min-h-0 flex-col gap-4">
+              <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto lg:[&>:first-child]:mt-auto lg:[&>:last-child]:mb-auto">
+                <section className="flex shrink-0 flex-col gap-3">
                   <h2 className="flex items-center gap-2 text-sm font-medium">
-                    <PhoneIcon className="text-lg text-violet" /> מה הם ישמעו בטלפון
+                    <EyeIcon className="text-lg text-violet" /> מה המשתתפים יראו
                   </h2>
-                  {heard.map((line, i) => (
-                    <p key={i} className="text-xs leading-relaxed text-ink-soft">
-                      {line}
-                    </p>
-                  ))}
+                  <ScreenDemo demo={demo} />
                 </section>
-              )}
+                {view === 'question' && (
+                  <section className="flex shrink-0 flex-col gap-1.5">
+                    <h2 className="flex items-center gap-2 text-sm font-medium">
+                      <PhoneIcon className="text-lg text-violet" /> מה הם ישמעו בטלפון
+                    </h2>
+                    {heard.map((line, i) => (
+                      <p key={i} className="text-xs leading-relaxed text-ink-soft">
+                        {line}
+                      </p>
+                    ))}
+                  </section>
+                )}
+              </div>
+
+              {/* What to do with the whole quiz, apart from the menu and from the question. */}
+              <div role="group" aria-label="שמירת החידון" className="flex shrink-0 flex-col gap-2">
+                <span
+                  role="status"
+                  className="relative text-center text-xs text-ink-soft empty:hidden"
+                >
+                  {dirty ? (
+                    'יש שינויים שעוד לא נשמרו'
+                  ) : saved ? (
+                    <>
+                      <CheckBurst size={36} />
+                      <span className="sr-only">נשמר</span>
+                    </>
+                  ) : null}
+                </span>
+                <div className="flex gap-2">
+                  {(!locked || dirty) && (
+                    <button
+                      type="button"
+                      onClick={locked ? saveParts : save}
+                      disabled={busy}
+                      className={`${solid} flex-1 bg-violet px-3 text-white shadow-[0_4px_0_#4B32B8] hover:brightness-110`}
+                    >
+                      <CheckIcon className="text-lg" />
+                      {busy ? 'שומרים…' : locked ? 'שמירת השינויים' : 'שמירת החידון'}
+                    </button>
+                  )}
+                  {locked && (
+                    <button
+                      type="button"
+                      onClick={duplicate}
+                      disabled={busy}
+                      className={`${solid} flex-1 bg-sun px-3 text-midnight hover:brightness-105`}
+                    >
+                      <CopyIcon /> {dirty ? 'עותק' : 'עותק לעריכה'}
+                    </button>
+                  )}
+                  {initial && !locked && (
+                    <button
+                      type="button"
+                      onClick={remove}
+                      title="מחיקת החידון כולו"
+                      className={`${solid} bg-white px-3 text-danger hover:bg-[#FFF1EE]`}
+                    >
+                      <TrashIcon /> מחיקה<span className="sr-only"> של החידון</span>
+                    </button>
+                  )}
+                </div>
+              </div>
             </aside>
           </div>
         </>
@@ -700,10 +711,12 @@ export function QuizEditor({ initial }: { initial?: QuizDetail }) {
 /** One of the "add" buttons under the list. */
 function Add({
   Icon,
+  badge,
   disabled,
   onClick,
   children,
 }: {
+  badge: string;
   Icon: (p: SVGProps<SVGSVGElement>) => ReactNode;
   disabled?: boolean;
   onClick: () => void;
@@ -714,14 +727,16 @@ function Add({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="flex h-10 items-center gap-1.5 rounded-xl px-2 text-sm whitespace-nowrap transition enabled:hover:bg-white disabled:opacity-45"
+      className="relative flex h-11 items-center gap-2 rounded-xl bg-white px-2 text-xs font-medium whitespace-nowrap shadow-[0_3px_12px_rgba(75,50,184,0.08)] transition enabled:hover:-translate-y-0.5 enabled:hover:shadow-[0_6px_18px_rgba(75,50,184,0.16)] disabled:opacity-50"
     >
-      <span className="flex items-center gap-0.5 text-lg text-violet">
-        {!disabled && <PlusIcon className="text-sm" />}
+      <span
+        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-base ${badge}`}
+      >
         <Icon />
       </span>
       {!disabled && <span className="sr-only">הוספת </span>}
       {children}
+      {!disabled && <PlusIcon className="ms-auto shrink-0 text-sm text-violet max-xl:hidden" />}
     </button>
   );
 }

@@ -91,25 +91,25 @@ export function NavItems() {
 }
 
 /** The logged-in user, for a page that has no menu bar. */
-export function AccountChip({ compact = false }: { compact?: boolean }) {
+export function AccountChip({ dark = false }: { dark?: boolean }) {
   const me = useMe();
-  return me && <UserChip name={me.name} email={me.email} isAdmin={me.isAdmin} compact={compact} />;
+  return me && <UserChip name={me.name} email={me.email} isAdmin={me.isAdmin} dark={dark} />;
 }
 
 /**
- * Who is logged in: a coloured initial and the name. Click to change the name. `compact` shows
- * only the initial on narrower screens.
+ * Who is logged in: a coloured initial and the name. Click to change the name. `dark` is for
+ * the one-screen pages' dark bar, with only the initial on narrower screens.
  */
 function UserChip({
   name,
   email,
   isAdmin,
-  compact = false,
+  dark = false,
 }: {
   name: string | null;
   email: string;
   isAdmin: boolean;
-  compact?: boolean;
+  dark?: boolean;
 }) {
   const shown = name ?? email;
   const initial = shown.trim().charAt(0).toUpperCase();
@@ -141,16 +141,16 @@ function UserChip({
     <button
       type="button"
       onClick={() => void edit()}
-      className={`relative ms-1 flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full bg-mist py-1 text-sm transition hover:bg-mist-2 ${compact ? 'px-1 xl:pe-3' : 'ps-1 pe-3'}`}
+      className={`relative flex min-h-11 min-w-11 items-center justify-center gap-2 py-1 text-sm transition ${dark ? 'rounded-xl px-1 hover:bg-white/15 xl:px-3' : 'ms-1 rounded-full bg-mist ps-1 pe-3 hover:bg-mist-2'}`}
       title={`${isAdmin ? 'מנהל המערכת · ' : ''}לחיצה לשינוי השם`}
     >
       <span
         aria-hidden="true"
-        className={`font-display flex h-7 w-7 items-center justify-center rounded-full text-sm ${isAdmin ? 'bg-midnight text-sun' : 'bg-violet text-white'}`}
+        className={`font-display flex h-7 w-7 items-center justify-center rounded-full text-sm ${dark ? 'bg-sun text-midnight' : isAdmin ? 'bg-midnight text-sun' : 'bg-violet text-white'}`}
       >
         {initial}
       </span>
-      <span className={`max-w-40 truncate ${compact ? 'max-xl:sr-only' : ''}`} dir="auto">
+      <span className={`max-w-40 truncate ${dark ? 'max-xl:sr-only' : ''}`} dir="auto">
         שלום, {shown}
         <span className="sr-only">, שינוי השם</span>
       </span>

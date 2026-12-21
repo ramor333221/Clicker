@@ -2,12 +2,25 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ask, tell } from '@/components/Dialog';
-import { ListIcon, PauseIcon, PencilIcon, StopIcon, XIcon } from '@/components/Icons';
+import {
+  ListIcon,
+  LockIcon,
+  PauseIcon,
+  PencilIcon,
+  PlayIcon,
+  SkipIcon,
+  SoundIcon,
+  StopIcon,
+  TrophyIcon,
+  XIcon,
+} from '@/components/Icons';
+import { useSoundSwitch } from '@/components/ScreenFx';
 import { api } from '@/lib/api';
 import type { GameSnapshot, HostAction } from '@/lib/types';
 import { useDialogFocus } from '@/lib/use-dialog-focus';
 
 interface Main {
+  icon: ReactNode;
   text: string;
   note?: string;
   run: () => void;
@@ -17,8 +30,8 @@ interface Main {
 const VIOLET = 'bg-violet text-white shadow-[0_5px_0_#4B32B8]';
 
 /**
- * The game's buttons, always at the bottom of the main panel. Above: the one big button that moves
- * the game on, with the one skip button beside it. Below: everything else, small and in one size.
+ * The game's buttons, right under the question. Above: the one big button that moves the game on,
+ * with the one skip button beside it. Below: everything else, as a row of equal tiles.
  */
 export function Controls({
   game,
@@ -36,6 +49,7 @@ export function Controls({
   const [saving, setSaving] = useState(false);
   const [picking, setPicking] = useState<'question' | 'answer' | null>(null);
   const busy = acting || saving;
+  const sound = useSoundSwitch();
   const { status, question: q } = game;
   const lobby = status === 'LOBBY';
   const open = status === 'QUESTION_OPEN';
@@ -76,7 +90,8 @@ export function Controls({
   function mainButton(): Main {
     if (!playable) {
       return {
-        text: '🔒 אפשר לשחק רק אחרי אישור',
+        icon: <LockIcon />,
+        text: 'אפשר לשחק רק אחרי אישור',
         note: 'הכפתור ייפתח לבד כשהמנהל יאשר',
         run: () => undefined,
         tone: 'bg-mist-2 text-ink-soft',
@@ -84,14 +99,16 @@ export function Controls({
     }
     if (status === 'PAUSED') {
       return {
-        text: '▶ סיום ההפסקה והמשך המשחק',
+        icon: <PlayIcon />,
+        text: 'סיום ההפסקה והמשך המשחק',
         run: () => void act('RESUME'),
         tone: 'bg-mint text-midnight shadow-[0_5px_0_#1FA88A]',
       };
     }
     if (open) {
       return {
-        text: '■ סגירת השאלה והצגת התוצאות',
+        icon: <StopIcon />,
+        text: 'סגירת השאלה והצגת התוצאות',
         note: 'השאלה נסגרת גם לבד כשהזמן נגמר',
         run: () => void act('CLOSE'),
         tone: 'bg-sun text-midnight shadow-[0_5px_0_#C9962A]',
@@ -99,7 +116,8 @@ export function Controls({
     }
     if (last) {
       return {
-        text: game.mode === 'QUIZ' ? '🏆 סיום המשחק והצגת המנצחים' : '🏁 סיום הסקר',
+        icon: <TrophyIcon />,
+        text: game.mode === 'QUIZ' ? 'סיום המשחק והצגת המנצחים' : 'סיום הסקר',
         note: 'זו הייתה השאלה האחרונה',
         run: () => void act('END'),
         tone: VIOLET,
@@ -107,14 +125,16 @@ export function Controls({
     }
     if (partAhead && showPartFirst) {
       return {
-        text: `▶ הצגת הפתיחה של חלק ${partAhead.number}`,
+        icon: <PlayIcon />,
+        text: `הצגת הפתיחה של חלק ${partAhead.number}`,
         note: `במסך יופיע: ${partAhead.title.replace(/\s+/g, ' ').slice(0, 40)}`,
         run: () => void showPart(partAhead.number),
         tone: VIOLET,
       };
     }
     return {
-      text: lobby ? '▶ התחלת המשחק: שאלה 1' : '▶ לשאלה הבאה',
+      icon: <PlayIcon />,
+      text: lobby ? 'התחלת המשחק: שאלה 1' : 'לשאלה הבאה',
       note: lobby ? undefined : `שאלה ${next} מתוך ${game.questionCount}`,
       run: () => void act('OPEN_NEXT'),
       tone: VIOLET,
@@ -126,7 +146,7 @@ export function Controls({
     if (!playable) return null;
     if (open && !last) {
       return {
-        text: '⏭ דילוג לשאלה הבאה',
+        text: 'דילוג לשאלה הבאה',
         note: 'בלי להציג תוצאות',
         run: async () => {
           const ok = await sure(
@@ -144,7 +164,7 @@ export function Controls({
     }
     if (closed && game.questionCount > 1) {
       return {
-        text: '⏭ דילוג לשאלה אחרת',
+        text: 'דילוג לשאלה אחרת',
         note: 'בוחרים מהרשימה',
         run: () => setPicking('question'),
       };
@@ -155,9 +175,9 @@ export function Controls({
   const main = mainButton();
   const skip = skipButton();
   const big =
-    'flex min-h-14 min-w-0 flex-col items-center justify-center rounded-2xl px-4 py-1.5 text-center leading-tight transition hover:brightness-105 active:translate-y-0.5 active:shadow-none disabled:cursor-not-allowed';
+    'flex min-h-16 min-w-0 items-center justify-center gap-3 rounded-2xl px-4 py-1.5 text-start leading-tight transition hover:brightness-105 active:translate-y-0.5 active:shadow-none disabled:cursor-not-allowed';
   return (
-    <div className="mx-auto flex w-full max-w-3xl shrink-0 flex-col gap-3">
+    <div className="mx-auto flex w-full max-w-3xl shrink-0 flex-col gap-4">
       <div data-main className="flex flex-col gap-3 sm:flex-row">
         <button
           type="button"
@@ -165,45 +185,56 @@ export function Controls({
           onClick={main.run}
           className={`${big} flex-[2] ${main.tone} ${busy ? 'opacity-60' : ''}`}
         >
-          <span className="font-display text-lg">{main.text}</span>
-          {main.note && <span className="text-xs">{main.note}</span>}
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/25 text-xl">
+            {main.icon}
+          </span>
+          <span className="flex min-w-0 flex-col">
+            <span className="font-display text-lg">{main.text}</span>
+            {main.note && <span className="text-xs">{main.note}</span>}
+          </span>
         </button>
         {skip && (
           <button
             type="button"
             disabled={busy}
             onClick={() => void skip.run()}
-            className={`${big} flex-1 border-2 border-violet bg-white text-violet hover:bg-mist disabled:opacity-60`}
+            className={`${big} flex-1 bg-white text-violet-deep shadow-[0_5px_0_#C9BEF5] disabled:opacity-60`}
           >
-            <span className="font-display">{skip.text}</span>
-            <span className="text-xs">{skip.note}</span>
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-haze text-xl">
+              <SkipIcon />
+            </span>
+            <span className="flex min-w-0 flex-col">
+              <span className="font-display">{skip.text}</span>
+              <span className="text-xs">{skip.note}</span>
+            </span>
           </button>
         )}
       </div>
 
-      <div className="flex flex-wrap justify-center gap-x-2">
+      <div className="flex flex-wrap justify-center gap-2.5">
         {playable && partAhead && showPartFirst && (lobby || closed) && (
-          <Small disabled={busy} onClick={() => void act('OPEN_NEXT')}>
+          <Small icon={<SkipIcon />} disabled={busy} onClick={() => void act('OPEN_NEXT')}>
             ישר לשאלה {next}, בלי הפתיחה
           </Small>
         )}
         {playable && lobby && game.questionCount > 1 && (
-          <Small disabled={busy} onClick={() => setPicking('question')}>
-            <ListIcon /> התחלה משאלה אחרת
+          <Small icon={<ListIcon />} disabled={busy} onClick={() => setPicking('question')}>
+            התחלה משאלה אחרת
           </Small>
         )}
         {(open || closed) && game.mode === 'QUIZ' && q?.correctOption != null && (
-          <Small disabled={busy} onClick={() => setPicking('answer')}>
-            <PencilIcon /> תיקון התשובה הנכונה
+          <Small icon={<PencilIcon />} disabled={busy} onClick={() => setPicking('answer')}>
+            תיקון התשובה הנכונה
           </Small>
         )}
         {playable && (open || closed) && (
-          <Small disabled={busy} onClick={() => void act('PAUSE')}>
-            <PauseIcon /> יציאה להפסקה
+          <Small icon={<PauseIcon />} disabled={busy} onClick={() => void act('PAUSE')}>
+            יציאה להפסקה
           </Small>
         )}
         {playable && (open || closed) && (
           <Small
+            icon={<XIcon />}
             danger
             disabled={busy}
             onClick={() =>
@@ -215,10 +246,19 @@ export function Controls({
               ).then((ok) => ok && void act('VOID'))
             }
           >
-            <XIcon /> ביטול השאלה הזו
+            ביטול השאלה הזו
           </Small>
         )}
         <Small
+          icon={<SoundIcon off={!sound.on} />}
+          highlight={!sound.on}
+          disabled={false}
+          onClick={sound.toggle}
+        >
+          {sound.on ? 'השתקת הצלילים' : 'הפעלת הצלילים'}
+        </Small>
+        <Small
+          icon={<StopIcon />}
           danger
           disabled={busy}
           onClick={() =>
@@ -230,7 +270,7 @@ export function Controls({
             ).then((ok) => ok && void act('END'))
           }
         >
-          <StopIcon /> {lobby ? 'ביטול המשחק' : 'סיום המשחק עכשיו'}
+          {lobby ? 'ביטול המשחק' : 'סיום המשחק עכשיו'}
         </Small>
       </div>
 
@@ -272,14 +312,19 @@ export function Controls({
   );
 }
 
-/** One of the lesser buttons: all the same size. */
+/** One of the lesser buttons: a white tile, all the same size. */
 function Small({
+  icon,
   danger = false,
+  highlight = false,
   disabled,
   onClick,
   children,
 }: {
+  icon: ReactNode;
   danger?: boolean;
+  /** Asks to be pressed. */
+  highlight?: boolean;
   disabled: boolean;
   onClick: () => void;
   children: ReactNode;
@@ -289,8 +334,13 @@ function Small({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`flex min-h-11 items-center gap-1.5 rounded-xl px-2.5 py-1 text-sm leading-tight transition disabled:cursor-not-allowed disabled:opacity-50 ${danger ? 'text-danger hover:bg-[#FFF1EE]' : 'text-ink hover:bg-mist-2'}`}
+      className={`flex max-w-40 min-w-20 flex-1 flex-col items-center gap-1.5 rounded-2xl bg-white px-1.5 py-2.5 text-xs leading-tight font-medium shadow-[0_4px_16px_rgba(75,50,184,0.08)] transition enabled:hover:-translate-y-0.5 enabled:hover:shadow-[0_8px_22px_rgba(75,50,184,0.16)] disabled:cursor-not-allowed disabled:opacity-50 ${danger ? 'text-danger' : 'text-ink'}`}
     >
+      <span
+        className={`flex h-8 w-8 items-center justify-center rounded-full text-base ${danger ? 'bg-coral/20' : highlight ? 'bg-sun' : 'bg-haze'}`}
+      >
+        {icon}
+      </span>
       {children}
     </button>
   );

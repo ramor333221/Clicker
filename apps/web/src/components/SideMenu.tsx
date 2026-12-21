@@ -1,9 +1,8 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useDialogFocus } from '@/lib/use-dialog-focus';
-import { HomeIcon, MenuIcon } from './Icons';
+import { MenuIcon } from './Icons';
 import { Logo } from './Logo';
 import { NavItems } from './Nav';
 import { OwnerFooter } from './OwnerFooter';
@@ -23,17 +22,10 @@ export function SideMenu({ children }: { children?: ReactNode }) {
         aria-expanded={open}
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
-        className="flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-medium shadow-[0_4px_16px_rgba(75,50,184,0.08)] transition hover:bg-mist-2"
+        className="flex h-11 items-center gap-2 rounded-xl px-3 text-sm font-medium transition hover:bg-white/15"
       >
-        <MenuIcon className="text-lg" /> תפריט
+        <MenuIcon className="text-lg text-sun" /> תפריט
       </button>
-      <Link
-        href="/quizzes"
-        title="דף הבית"
-        className="relative flex h-11 min-w-11 items-center justify-center gap-2 rounded-xl bg-white px-3 text-sm font-medium whitespace-nowrap shadow-[0_4px_16px_rgba(75,50,184,0.08)] transition hover:bg-mist-2"
-      >
-        <HomeIcon className="text-lg" /> <span className="max-xl:sr-only">דף הבית</span>
-      </Link>
       {open && (
         <Panel
           onClose={(back) => {
@@ -82,7 +74,7 @@ function Panel({
   }, []);
   return (
     <div
-      className="dialog-fade fixed inset-0 z-50 bg-midnight/50"
+      className="dialog-fade fixed inset-0 z-50 bg-midnight/50 text-ink"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose(true);
       }}
