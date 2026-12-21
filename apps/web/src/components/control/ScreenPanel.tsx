@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { tell } from '@/components/Dialog';
-import { ExpandIcon, MonitorIcon, TrophyIcon, UsersIcon } from '@/components/Icons';
+import { ExpandIcon, MonitorIcon, NewWindowIcon, TrophyIcon, UsersIcon } from '@/components/Icons';
 import { api } from '@/lib/api';
 import type { GameSnapshot } from '@/lib/types';
 
@@ -50,11 +50,11 @@ export function ScreenPanel({
   }
 
   const openButton =
-    'flex min-h-14 flex-1 flex-col items-center justify-center gap-1.5 rounded-2xl px-3 py-2 text-center text-sm leading-tight font-medium transition';
+    'flex min-h-14 min-w-0 flex-1 items-center justify-center gap-2 self-center rounded-2xl px-3 py-2.5 text-start text-sm leading-tight font-bold transition';
   const opens = (
     <>
-      <MonitorIcon className="shrink-0 text-2xl" />
-      הצגת המסך למשתתפים בחלון חדש
+      <NewWindowIcon className="shrink-0 text-2xl" />
+      <span>הצגת המסך למשתתפים בחלון חדש</span>
     </>
   );
   const preview = (
@@ -66,25 +66,17 @@ export function ScreenPanel({
     />
   );
   return (
-    <section aria-label="המסך של המשתתפים" className="flex shrink-0 flex-col gap-2">
-      <div className="flex min-h-11 items-center justify-between gap-2">
-        <h2 className="font-display">המסך של המשתתפים</h2>
-        {allowed && (
-          <button
-            type="button"
-            aria-expanded={large}
-            onClick={() => setLarge(!large)}
-            className="flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-sm text-violet hover:bg-white"
-          >
-            <ExpandIcon />
-            {large ? 'הקטנת התצוגה' : 'הגדלת התצוגה'}
-          </button>
-        )}
-      </div>
+    <section
+      aria-labelledby="their-screen"
+      className="flex shrink-0 flex-col gap-3 rounded-3xl bg-white p-3 shadow-[0_6px_28px_rgba(75,50,184,0.08)] sm:px-4"
+    >
+      <h2 id="their-screen" className="font-display flex items-center gap-2">
+        <MonitorIcon className="text-xl text-violet" /> המסך של המשתתפים
+      </h2>
 
-      <div className={`flex gap-3 ${tall ? 'flex-col' : ''}`}>
+      <div className={`flex gap-3 ${tall ? 'flex-col [&>a]:w-full [&>button]:w-full' : ''}`}>
         <div
-          className={`aspect-video overflow-hidden rounded-2xl bg-midnight ${tall ? 'w-full' : 'w-[56%] shrink-0'}`}
+          className={`relative aspect-video overflow-hidden rounded-2xl bg-midnight ${tall ? 'w-full' : 'w-[52%] shrink-0'}`}
         >
           {!allowed ? (
             <p className="flex h-full flex-col items-center justify-center gap-2 p-3 text-center text-sm text-white">
@@ -94,7 +86,19 @@ export function ScreenPanel({
               המסך ייפתח אחרי אישור המשחק
             </p>
           ) : (
-            !large && preview
+            <>
+              {!large && preview}
+              <button
+                type="button"
+                aria-expanded={large}
+                aria-label={large ? 'הקטנת התצוגה' : 'הגדלת התצוגה'}
+                title={large ? 'הקטנת התצוגה' : 'הגדלת התצוגה'}
+                onClick={() => setLarge(!large)}
+                className="absolute end-1 bottom-1 flex h-11 w-11 items-center justify-center rounded-xl bg-midnight/85 text-lg text-white transition hover:bg-violet"
+              >
+                <ExpandIcon />
+              </button>
+            </>
           )}
         </div>
         {allowed ? (
@@ -102,7 +106,7 @@ export function ScreenPanel({
             href={`/screen/${game.id}`}
             target="_blank"
             rel="noreferrer"
-            className={`${openButton} bg-midnight text-white hover:bg-midnight-2`}
+            className={`${openButton} bg-violet text-white shadow-[0_5px_0_#4B32B8] hover:brightness-110 active:translate-y-0.5 active:shadow-none`}
           >
             {opens}
           </a>
@@ -118,42 +122,52 @@ export function ScreenPanel({
       </div>
 
       {allowed && (
-        <div className="flex gap-2">
+        <div className="flex gap-4">
           {game.mode === 'QUIZ' && (
             <div
               role="group"
-              aria-label="מה המשתתפים רואים במסך"
-              className="flex min-w-0 flex-[3] gap-1 rounded-2xl bg-white p-1"
+              aria-labelledby="shown-to-them"
+              className="flex min-w-0 flex-[3] flex-col gap-1.5"
             >
-              {BOARDS.map(({ id, name, Icon }) => (
+              <p id="shown-to-them" className="text-xs font-bold">
+                מה מוצג להם במסך?
+              </p>
+              <div className="flex gap-1.5">
+                {BOARDS.map(({ id, name, Icon }) => (
+                  <Choice
+                    key={id}
+                    on={game.screenBoard === id}
+                    disabled={busy}
+                    icon={<Icon />}
+                    onClick={() => void change('board', { board: id })}
+                  >
+                    {name}
+                  </Choice>
+                ))}
+              </div>
+            </div>
+          )}
+          <div
+            role="group"
+            aria-labelledby="their-language"
+            className="flex min-w-0 flex-[2] flex-col gap-1.5"
+          >
+            <p id="their-language" className="text-xs font-bold">
+              באיזו שפה?
+            </p>
+            <div className="flex gap-1.5">
+              {LANGS.map(({ id, name, letters }) => (
                 <Choice
                   key={id}
-                  on={game.screenBoard === id}
+                  on={(game.screenLang ?? 'he') === id}
                   disabled={busy}
-                  icon={<Icon />}
-                  onClick={() => void change('board', { board: id })}
+                  icon={letters}
+                  onClick={() => void change('language', { lang: id })}
                 >
                   {name}
                 </Choice>
               ))}
             </div>
-          )}
-          <div
-            role="group"
-            aria-label="שפת המסך"
-            className="flex min-w-0 flex-[2] gap-1 rounded-2xl bg-white p-1"
-          >
-            {LANGS.map(({ id, name, letters }) => (
-              <Choice
-                key={id}
-                on={(game.screenLang ?? 'he') === id}
-                disabled={busy}
-                icon={letters}
-                onClick={() => void change('language', { lang: id })}
-              >
-                {name}
-              </Choice>
-            ))}
           </div>
         </div>
       )}
@@ -197,7 +211,7 @@ function Choice({
       aria-pressed={on}
       disabled={disabled}
       onClick={onClick}
-      className={`flex min-h-12 min-w-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-xs leading-tight transition ${on ? 'bg-midnight text-white' : 'text-ink-soft hover:bg-mist-2'}`}
+      className={`flex min-h-13 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-xs leading-tight transition ${on ? 'bg-violet font-bold text-white' : 'bg-mist text-ink hover:bg-haze'}`}
     >
       <span aria-hidden="true" className="flex h-5 items-center text-lg font-bold">
         {icon}

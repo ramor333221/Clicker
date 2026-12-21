@@ -10,7 +10,7 @@ export interface LiveGame {
   game: GameSnapshot | null;
   error: string | null;
   connected: boolean;
-  /** Milliseconds left until the question closes for everyone, on the server's clock. */
+  /** Milliseconds left until the question closes, on the server's clock; still during a break. */
   msLeft: number | null;
   /**
    * One host action, or a few in a row (each on top of the one before). `position` goes with
@@ -22,7 +22,7 @@ export interface LiveGame {
   busy: boolean;
 }
 
-/** A question is open for the callers: a break does not stop its clock. */
+/** A question is open, or a break interrupted it: it goes on after the break. */
 export const isAsking = (g: Pick<GameSnapshot, 'status' | 'pausedFrom'>) =>
   g.status === 'QUESTION_OPEN' || (g.status === 'PAUSED' && g.pausedFrom === 'QUESTION_OPEN');
 
@@ -105,8 +105,12 @@ export function useGame(gameId: string): LiveGame {
   }, []);
 
   const closeAt = game?.questionCloseAt ? new Date(game.questionCloseAt).getTime() : null;
+  const stopped =
+    game?.status === 'PAUSED' && game.pausedAt ? new Date(game.pausedAt).getTime() : null;
   const msLeft =
-    game && isAsking(game) && closeAt ? Math.max(0, closeAt - (now + skew.current)) : null;
+    game && isAsking(game) && closeAt
+      ? Math.max(0, closeAt - (stopped ?? now + skew.current))
+      : null;
 
   // A question closes by time without any event: reload once it has.
   const timeUp = msLeft === 0;

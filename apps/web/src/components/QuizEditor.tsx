@@ -417,32 +417,12 @@ export function QuizEditor({ initial }: { initial?: QuizDetail }) {
         : { kind: 'question', text: q.text, options: q.options, poll, practice, n: sel + 1 };
   const kind = kindOf(q, sel);
   const solid =
-    'flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-medium whitespace-nowrap transition disabled:opacity-60';
+    'flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl px-4 text-sm font-medium whitespace-nowrap transition disabled:opacity-60';
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 [@media(min-height:720px)]:gap-8">
       <h1 className="sr-only">{initial ? `עריכת חידון: ${title}` : 'חידון חדש'}</h1>
-      <TopBar>
-        <div className="flex items-center justify-center">
-          {step === 'questions' &&
-            (locked ? (
-              <span className="font-display truncate text-lg">{title}</span>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setStep('title')}
-                title="שינוי השם"
-                className="font-display flex h-10 min-w-0 items-center gap-2 rounded-xl px-3 text-lg transition hover:bg-white"
-              >
-                <span className="truncate" dir="auto">
-                  {title || 'בלי שם'}
-                </span>
-                <PencilIcon className="shrink-0 text-base text-violet" />
-                <span className="sr-only">, שינוי השם</span>
-              </button>
-            ))}
-        </div>
-      </TopBar>
+      <TopBar />
 
       {step === 'title' ? (
         <TitleStep
@@ -585,51 +565,124 @@ export function QuizEditor({ initial }: { initial?: QuizDetail }) {
               </button>
             </section>
 
-            {/* What is being edited. Its colour tells a poll or a trial question from a quiz one. */}
-            <section
-              aria-label="עריכה"
-              className={`mx-auto max-h-full min-h-0 w-full max-w-2xl self-center overflow-y-auto rounded-3xl p-5 shadow-[0_6px_28px_rgba(75,50,184,0.08)] sm:p-7 ${view === 'question' ? KIND[kind].tint : 'bg-white'}`}
-            >
-              <div className="flex flex-col gap-5">
-                {view === 'end' ? (
-                  <EndFields
-                    value={finalMessage}
-                    onChange={(v) => {
-                      setFinalMessage(v);
-                      setSaved(false);
-                    }}
-                  />
-                ) : view === 'part' && q.part ? (
-                  <PartFields
-                    part={q.part}
-                    number={partNumber(sel)}
-                    first={sel + 1}
-                    onChange={(p) => setPartAt(sel, p)}
-                    onRemove={() => {
-                      setPartAt(sel, null);
-                      setView('question');
-                    }}
-                  />
-                ) : (
-                  <QuestionFields
-                    draft={q}
-                    index={sel}
-                    count={questions.length}
-                    locked={locked}
-                    canUp={sel > (hasTrial ? 1 : 0)}
-                    canDown={sel < questions.length - 1}
-                    onChange={patch}
-                    onPoll={setPoll}
-                    onMove={(d) => move(sel, d)}
-                    onPart={q.part ? undefined : () => insertPart(sel)}
-                    onRemove={() => removeQuestion(sel)}
-                  />
-                )}
+            <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-col gap-4 max-lg:order-first">
+              {/* The whole quiz: its name, to change in place, and saving it. */}
+              <div role="group" aria-label="החידון" className="flex shrink-0 flex-col gap-1">
+                <div className="flex items-baseline justify-between gap-3 px-1 text-xs">
+                  <label htmlFor="quiz-name" className="font-bold">
+                    שם החידון
+                  </label>
+                  <span role="status" className="relative text-ink-soft empty:hidden">
+                    {dirty ? (
+                      'יש שינויים שעוד לא נשמרו'
+                    ) : saved ? (
+                      <>
+                        <CheckBurst size={36} />
+                        <span className="sr-only">נשמר</span>
+                      </>
+                    ) : null}
+                  </span>
+                </div>
+                <div className="flex gap-2.5 max-sm:flex-wrap">
+                  <span className="relative min-w-0 flex-1 max-sm:basis-full">
+                    <input
+                      id="quiz-name"
+                      dir="auto"
+                      placeholder="איך קוראים לחידון?"
+                      maxLength={120}
+                      disabled={locked}
+                      value={title}
+                      onChange={(e) => {
+                        setTitle(e.target.value);
+                        setSaved(false);
+                      }}
+                      className="font-display h-11 w-full truncate rounded-xl border border-lilac-line bg-white ps-4 pe-10 text-lg transition outline-none focus:border-violet focus:ring-2 focus:ring-violet/20 disabled:bg-white/60"
+                    />
+                    {!locked && (
+                      <PencilIcon className="pointer-events-none absolute end-3.5 top-3.5 text-violet" />
+                    )}
+                  </span>
+                  {(!locked || dirty) && (
+                    <button
+                      type="button"
+                      onClick={locked ? saveParts : save}
+                      disabled={busy}
+                      className={`${solid} bg-violet text-white shadow-[0_4px_0_#4B32B8] hover:brightness-110`}
+                    >
+                      <CheckIcon className="text-lg" />
+                      {busy ? 'שומרים…' : locked ? 'שמירת השינויים' : 'שמירת החידון'}
+                    </button>
+                  )}
+                  {locked && (
+                    <button
+                      type="button"
+                      onClick={duplicate}
+                      disabled={busy}
+                      className={`${solid} bg-sun text-midnight hover:brightness-105`}
+                    >
+                      <CopyIcon /> עותק לעריכה
+                    </button>
+                  )}
+                  {initial && !locked && (
+                    <button
+                      type="button"
+                      onClick={remove}
+                      title="מחיקת החידון כולו"
+                      className={`${solid} relative bg-white !px-3 text-danger hover:bg-[#FFF1EE]`}
+                    >
+                      <TrashIcon className="text-lg" />
+                      <span className="lg:max-2xl:sr-only">מחיקת החידון</span>
+                    </button>
+                  )}
+                </div>
               </div>
-            </section>
+
+              {/* What is being edited. Its colour tells a poll or a trial question from a quiz one. */}
+              <section
+                aria-label="עריכה"
+                className={`my-auto min-h-0 w-full overflow-y-auto rounded-3xl px-4 py-2.5 shadow-[0_6px_28px_rgba(75,50,184,0.08)] sm:px-7 [@media(min-height:640px)]:py-6 ${view === 'question' ? KIND[kind].tint : 'bg-white'}`}
+              >
+                <div className="flex flex-col gap-3.5 [@media(min-height:640px)]:gap-5">
+                  {view === 'end' ? (
+                    <EndFields
+                      value={finalMessage}
+                      onChange={(v) => {
+                        setFinalMessage(v);
+                        setSaved(false);
+                      }}
+                    />
+                  ) : view === 'part' && q.part ? (
+                    <PartFields
+                      part={q.part}
+                      number={partNumber(sel)}
+                      first={sel + 1}
+                      onChange={(p) => setPartAt(sel, p)}
+                      onRemove={() => {
+                        setPartAt(sel, null);
+                        setView('question');
+                      }}
+                    />
+                  ) : (
+                    <QuestionFields
+                      draft={q}
+                      index={sel}
+                      count={questions.length}
+                      locked={locked}
+                      canUp={sel > (hasTrial ? 1 : 0)}
+                      canDown={sel < questions.length - 1}
+                      onChange={patch}
+                      onPoll={setPoll}
+                      onMove={(d) => move(sel, d)}
+                      onPart={q.part ? undefined : () => insertPart(sel)}
+                      onRemove={() => removeQuestion(sel)}
+                    />
+                  )}
+                </div>
+              </section>
+            </div>
 
             {/* What the participants will see, and what they hear. */}
-            <aside aria-label="תצוגה מקדימה ושמירה" className="flex min-h-0 flex-col gap-4">
+            <aside aria-label="תצוגה מקדימה" className="flex min-h-0 flex-col gap-4">
               <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto lg:[&>:first-child]:mt-auto lg:[&>:last-child]:mb-auto">
                 <section className="flex shrink-0 flex-col gap-3">
                   <h2 className="flex items-center gap-2 text-sm font-medium">
@@ -649,56 +702,6 @@ export function QuizEditor({ initial }: { initial?: QuizDetail }) {
                     ))}
                   </section>
                 )}
-              </div>
-
-              {/* What to do with the whole quiz, apart from the menu and from the question. */}
-              <div role="group" aria-label="שמירת החידון" className="flex shrink-0 flex-col gap-2">
-                <span
-                  role="status"
-                  className="relative text-center text-xs text-ink-soft empty:hidden"
-                >
-                  {dirty ? (
-                    'יש שינויים שעוד לא נשמרו'
-                  ) : saved ? (
-                    <>
-                      <CheckBurst size={36} />
-                      <span className="sr-only">נשמר</span>
-                    </>
-                  ) : null}
-                </span>
-                <div className="flex gap-2">
-                  {(!locked || dirty) && (
-                    <button
-                      type="button"
-                      onClick={locked ? saveParts : save}
-                      disabled={busy}
-                      className={`${solid} flex-1 bg-violet px-3 text-white shadow-[0_4px_0_#4B32B8] hover:brightness-110`}
-                    >
-                      <CheckIcon className="text-lg" />
-                      {busy ? 'שומרים…' : locked ? 'שמירת השינויים' : 'שמירת החידון'}
-                    </button>
-                  )}
-                  {locked && (
-                    <button
-                      type="button"
-                      onClick={duplicate}
-                      disabled={busy}
-                      className={`${solid} flex-1 bg-sun px-3 text-midnight hover:brightness-105`}
-                    >
-                      <CopyIcon /> {dirty ? 'עותק' : 'עותק לעריכה'}
-                    </button>
-                  )}
-                  {initial && !locked && (
-                    <button
-                      type="button"
-                      onClick={remove}
-                      title="מחיקת החידון כולו"
-                      className={`${solid} bg-white px-3 text-danger hover:bg-[#FFF1EE]`}
-                    >
-                      <TrashIcon /> מחיקה<span className="sr-only"> של החידון</span>
-                    </button>
-                  )}
-                </div>
               </div>
             </aside>
           </div>

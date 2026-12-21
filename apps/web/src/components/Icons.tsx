@@ -95,12 +95,6 @@ export const BoltIcon = (p: SVGProps<SVGSVGElement>) => (
   </Icon>
 );
 
-export const HomeIcon = (p: SVGProps<SVGSVGElement>) => (
-  <Icon {...p}>
-    <path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h13V9.5M10 20v-6h4v6" />
-  </Icon>
-);
-
 export const MenuIcon = (p: SVGProps<SVGSVGElement>) => (
   <Icon {...p}>
     <path d="M4 7h16M4 12h16M4 17h16" />
@@ -233,6 +227,13 @@ export const LockIcon = (p: SVGProps<SVGSVGElement>) => (
   <Icon {...p}>
     <rect x="5" y="11" width="14" height="10" rx="2" />
     <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+  </Icon>
+);
+
+/** Opens in a window of its own. */
+export const NewWindowIcon = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}>
+    <path d="M13 4h7v7M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
   </Icon>
 );
 

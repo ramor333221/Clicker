@@ -15,7 +15,7 @@ export function QuestionStage({ game, msLeft }: { game: GameSnapshot; msLeft: nu
   const total = q.options.reduce((a, _, i) => a + (game.answerCounts[String(i + 1)] ?? 0), 0);
   const chip = 'rounded-full px-2.5 py-0.5 text-xs text-midnight';
   return (
-    <div className="flex w-full flex-col gap-4 [@media(min-height:720px)]:gap-6">
+    <div className="flex w-full flex-col gap-3 [@media(min-height:720px)]:gap-6">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
           {q.inPart && (
@@ -29,6 +29,13 @@ export function QuestionStage({ game, msLeft }: { game: GameSnapshot; msLeft: nu
               ענו <strong>{game.answered}</strong> מתוך <strong>{game.connectedCalls}</strong> שעל
               הקו
             </span>
+            {game.status === 'PAUSED' && (
+              <span role="status" className={`bg-coral font-bold ${chip}`}>
+                {msLeft !== null && msLeft > 0
+                  ? '❚❚ השעון עצר, אי אפשר לענות עכשיו'
+                  : '❚❚ המשחק בהפסקה'}
+              </span>
+            )}
             {survey && <span className={`bg-mint ${chip}`}>📊 סקר, בלי נקודות</span>}
             {scored && q.practice && (
               <span className={`bg-sun ${chip}`}>שאלת ניסיון, בלי נקודות</span>
@@ -42,7 +49,9 @@ export function QuestionStage({ game, msLeft }: { game: GameSnapshot; msLeft: nu
           </h2>
         </div>
         {msLeft !== null && msLeft > 0 ? (
-          <div className="shrink-0 rounded-full bg-midnight p-1.5">
+          <div
+            className={`shrink-0 rounded-full bg-midnight p-1.5 ${game.status === 'PAUSED' ? 'opacity-50' : ''}`}
+          >
             <Countdown msLeft={msLeft} totalSec={q.timeLimitSec} size={52} />
           </div>
         ) : (

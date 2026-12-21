@@ -371,26 +371,33 @@ describe('failures and retries', () => {
     expect((failed.reason as HostError).status).toBe(409);
   });
 
-  it('a break does not stop the clock, and callers hear about it once the question is over', async () => {
+  it('a break stops the clock and the answers, and gives the time back afterwards', async () => {
     const g = await newGame();
     const p = await join(phone('0501000050'), g.pin);
     await g.act('OPEN_NEXT');
     await hearQuestion(p);
     const closeAt = async () =>
       (await s.prisma.gameSession.findUniqueOrThrow({ where: { id: g.id } })).questionCloseAt!;
-    const before = await closeAt();
+    const heardAt = async () =>
+      (await s.prisma.callState.findUniqueOrThrow({ where: { apiCallId: p.callId } }))
+        .questionHeardAt!;
+    const [close, heard] = [await closeAt(), await heardAt()];
 
-    // The question stays open during the break: an answer still counts.
+    // A key pressed during the break is no answer: the caller hears that it is a break.
     await g.act('PAUSE');
     await p.press('2');
-    expect(await s.prisma.answer.count({ where: { sessionId: g.id } })).toBe(1);
-    await g.act('RESUME');
-    expect(await closeAt()).toEqual(before);
-
-    await g.act('CLOSE');
-    await g.act('PAUSE');
+    expect(await s.prisma.answer.count({ where: { sessionId: g.id } })).toBe(0);
     const other = await join(phone('0501000051'), g.pin);
     expect(other.heard).toContain(he.paused);
+    await new Promise((r) => setTimeout(r, 1_000));
+    await g.act('RESUME');
+
+    expect((await closeAt()).getTime() - close.getTime()).toBeGreaterThanOrEqual(1_000);
+    expect((await heardAt()).getTime() - heard.getTime()).toBeGreaterThanOrEqual(1_000);
+    // The same caller can answer now.
+    await hearQuestion(p);
+    await p.press('2');
+    expect(await s.prisma.answer.count({ where: { sessionId: g.id } })).toBe(1);
   });
 
   it('writes an audit event for every state change', async () => {

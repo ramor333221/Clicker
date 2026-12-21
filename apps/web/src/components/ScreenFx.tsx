@@ -31,7 +31,7 @@ export function useScreenSounds(game: GameSnapshot | null, msLeft: number | null
   useEffect(() => () => holdAudio(true), []);
 
   // The tune quickens while a question is open.
-  const tense = msLeft !== null && msLeft > 0;
+  const tense = msLeft !== null && msLeft > 0 && game?.status !== 'PAUSED';
   useEffect(() => {
     setMood(tense ? 'tense' : 'calm');
   }, [tense]);

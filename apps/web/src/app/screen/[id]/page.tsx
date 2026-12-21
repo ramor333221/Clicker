@@ -88,7 +88,7 @@ function ScreenBody({
     >
       <Blobs dark />
       <Confetti burst={bigBurst} count={140} />
-      {msLeft !== null && msLeft > 0 && msLeft <= 5_000 && (
+      {game?.status === 'QUESTION_OPEN' && msLeft !== null && msLeft > 0 && msLeft <= 5_000 && (
         <div className="edge-alarm pointer-events-none fixed inset-0 z-0" aria-hidden="true" />
       )}
       {live && game && <SideFeed items={game.activity ?? []} serverNow={game.serverNow} />}
@@ -406,9 +406,9 @@ function QuestionView({
             {t.surveyChip}
           </span>
         )}
-        {/* A break while the clock still runs; once it is over the badge beside the question says it. */}
+        {/* A break in the middle of a question: its clock stands still. */}
         {game.status === 'PAUSED' && !showResults && (
-          <span className="rounded-full bg-coral px-4 py-1 text-lg text-midnight">{t.paused}</span>
+          <span className="rounded-full bg-coral px-6 py-2 text-2xl text-midnight">{t.paused}</span>
         )}
       </div>
       <div
@@ -426,7 +426,9 @@ function QuestionView({
           ))}
         </h1>
         {msLeft !== null && !timeUp ? (
-          <div className={`shrink-0 ${msLeft <= 5_000 ? 'urgent' : ''}`}>
+          <div
+            className={`shrink-0 ${game.status === 'PAUSED' ? 'opacity-50' : msLeft <= 5_000 ? 'urgent' : ''}`}
+          >
             <Countdown msLeft={msLeft} totalSec={question.timeLimitSec} size="9.5rem" />
           </div>
         ) : (

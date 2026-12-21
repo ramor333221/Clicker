@@ -24,8 +24,9 @@ export interface GameSnapshot {
   title: string;
   mode: QuizMode;
   status: GameStatus;
-  /** In a break: what it interrupted. An open question's clock keeps running. */
+  /** In a break: what it interrupted, and since when. An open question's clock stands still. */
   pausedFrom?: GameStatus | null;
+  pausedAt?: string | null;
   version: number;
   answerRevealed: boolean;
   approval: GameApproval;

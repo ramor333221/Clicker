@@ -3,6 +3,7 @@
 import { useParams, useRouter } from 'next/navigation';
 import { ApprovalNotice, approvalLabel, isPlayable } from '@/components/Approval';
 import { Controls } from '@/components/control/Controls';
+import { GameTitle } from '@/components/control/GameTitle';
 import { PlayersPanel } from '@/components/control/PlayersPanel';
 import { QuestionStage } from '@/components/control/QuestionStage';
 import { ScreenPanel } from '@/components/control/ScreenPanel';
@@ -11,7 +12,7 @@ import { DeleteGameButton } from '@/components/DeleteGame';
 import { Leaderboard } from '@/components/Leaderboard';
 import { useScreenSounds } from '@/components/ScreenFx';
 import { TopBar } from '@/components/TopBar';
-import { ButtonLink, Card, ErrorNote, ModePill, Spinner, StatusPill } from '@/components/ui';
+import { ButtonLink, Card, ErrorNote, Spinner } from '@/components/ui';
 import { formatPin } from '@/lib/config';
 import { useDialNumber } from '@/lib/public-info';
 import { useGame } from '@/lib/use-game';
@@ -55,30 +56,10 @@ export default function GameControlPage() {
           />
         }
       >
-        {/* Which game this is, and how to join it. */}
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-          <div className="min-w-0 flex-1 basis-48">
-            <div className="flex items-center gap-2">
-              <h1 className="font-display truncate text-xl" title={game.title}>
-                {game.title}
-              </h1>
-              <ModePill mode={mode} />
-            </div>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-soft">
-              <span role="status">
-                <StatusPill status={status} />
-              </span>
-              {!ended && playable && approvalLabel(game) && (
-                <span className="lg:hidden 2xl:inline">{approvalLabel(game)}</span>
-              )}
-              <span className="flex items-center gap-1.5">
-                <span className={`h-2 w-2 rounded-full ${connected ? 'bg-mint' : 'bg-coral'}`} />
-                {connected ? 'מחובר' : 'מתחבר…'}
-              </span>
-            </div>
-          </div>
+        {/* How to join the game. */}
+        <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
           {!ended && (
-            <p className="flex flex-wrap items-center gap-x-5 leading-tight lg:max-xl:flex-col lg:max-xl:items-start">
+            <p className="flex flex-wrap items-center gap-x-5 leading-tight">
               {dial && (
                 <span>
                   <span className="text-sm text-ink-soft">מחייגים </span>
@@ -99,6 +80,13 @@ export default function GameControlPage() {
               </span>
             </p>
           )}
+          <span className="flex items-center gap-1.5 text-sm text-ink-soft">
+            <span className={`h-2 w-2 rounded-full ${connected ? 'bg-mint' : 'bg-coral'}`} />
+            {connected ? 'מחובר' : 'מתחבר…'}
+          </span>
+          {!ended && playable && approvalLabel(game) && (
+            <span className="hidden text-sm text-ink-soft 2xl:inline">{approvalLabel(game)}</span>
+          )}
         </div>
       </TopBar>
 
@@ -109,7 +97,8 @@ export default function GameControlPage() {
         {/* The question in a box of its own size, and under it the buttons that run the game. */}
         <div className="flex min-h-0 min-w-0 flex-col justify-center gap-5 [@media(min-height:720px)]:gap-8">
           {lobby && (
-            <Card className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col sm:!p-5">
+            <Card className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col gap-3 sm:!p-5">
+              <GameTitle game={game} />
               <WaitingRoom game={game} open={playable} />
             </Card>
           )}
@@ -118,22 +107,17 @@ export default function GameControlPage() {
               tabIndex={0}
               role="region"
               aria-label="השאלה הנוכחית"
-              className={`mx-auto flex min-h-0 w-full max-w-3xl flex-col gap-3 overflow-y-auto rounded-3xl bg-white p-4 shadow-[0_6px_28px_rgba(75,50,184,0.08)] [@media(min-height:640px)]:gap-4 [@media(min-height:640px)]:p-6 [&>*]:shrink-0 ${survey ? 'ring-2 ring-mint' : ''}`}
+              className={`mx-auto flex min-h-0 w-full max-w-3xl flex-col gap-2 overflow-y-auto rounded-3xl bg-white px-4 py-3 shadow-[0_6px_28px_rgba(75,50,184,0.08)] [@media(min-height:640px)]:gap-4 [@media(min-height:640px)]:p-6 [&>*]:shrink-0 ${survey ? 'ring-2 ring-mint' : ''}`}
             >
-              {status === 'PAUSED' && (
-                <p
-                  role="status"
-                  className="rounded-2xl bg-coral/25 px-4 py-1.5 text-center text-sm"
-                >
-                  ❚❚ המשחק בהפסקה.
-                  {msLeft !== null && msLeft > 0 && ' השעון ממשיך, ואפשר עוד לענות על השאלה.'}
-                </p>
-              )}
+              <GameTitle game={game} />
               <QuestionStage game={game} msLeft={msLeft} />
             </div>
           )}
           {ended ? (
             <Card className="mx-auto flex w-full max-w-xl flex-col items-center gap-4 text-center">
+              <div className="w-full">
+                <GameTitle game={game} />
+              </div>
               <p className="font-display text-3xl">המשחק הסתיים</p>
               <p className="text-ink-soft">{game.participants} משתתפים</p>
               {mode === 'QUIZ' && game.leaderboard.length > 0 && (
@@ -150,7 +134,7 @@ export default function GameControlPage() {
           )}
         </div>
 
-        <div className="flex min-h-0 min-w-0 flex-col gap-5">
+        <div className="flex min-h-0 min-w-0 flex-col gap-4">
           <ScreenPanel
             game={game}
             allowed={playable || (ended && game.approval === 'APPROVED')}

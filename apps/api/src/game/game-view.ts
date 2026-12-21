@@ -1,4 +1,4 @@
-import { callerStatus, type GameView, type QuestionView } from '@klikerim/domain';
+import { effectiveStatus, type GameView, type QuestionView } from '@klikerim/domain';
 import type { Prisma, Question } from '@prisma/client';
 
 type Db = Prisma.TransactionClient;
@@ -64,7 +64,7 @@ export async function loadGameView(db: Db, sessionId: string, now: Date): Promis
   return {
     id: s.id,
     mode: s.quiz.mode,
-    status: callerStatus(s, now),
+    status: effectiveStatus(s, now),
     currentQuestion: q ?? null,
     questionOpenedAt: s.questionOpenedAt,
     questionCloseAt: s.questionCloseAt,

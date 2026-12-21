@@ -334,10 +334,10 @@ function Small({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`flex max-w-40 min-w-20 flex-1 flex-col items-center gap-1.5 rounded-2xl bg-white px-1.5 py-2.5 text-xs leading-tight font-medium shadow-[0_4px_16px_rgba(75,50,184,0.08)] transition enabled:hover:-translate-y-0.5 enabled:hover:shadow-[0_8px_22px_rgba(75,50,184,0.16)] disabled:cursor-not-allowed disabled:opacity-50 ${danger ? 'text-danger' : 'text-ink'}`}
+      className={`flex max-w-40 min-w-20 flex-1 flex-col items-center gap-1.5 rounded-2xl bg-white px-1.5 py-2.5 text-xs leading-tight [@media(max-height:640px)]:min-h-11 [@media(max-height:640px)]:flex-row [@media(max-height:640px)]:justify-center [@media(max-height:640px)]:py-1.5 font-medium shadow-[0_4px_16px_rgba(75,50,184,0.08)] transition enabled:hover:-translate-y-0.5 enabled:hover:shadow-[0_8px_22px_rgba(75,50,184,0.16)] disabled:cursor-not-allowed disabled:opacity-50 ${danger ? 'text-danger' : 'text-ink'}`}
     >
       <span
-        className={`flex h-8 w-8 items-center justify-center rounded-full text-base ${danger ? 'bg-coral/20' : highlight ? 'bg-sun' : 'bg-haze'}`}
+        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-base ${danger ? 'bg-coral/20' : highlight ? 'bg-sun' : 'bg-haze'}`}
       >
         {icon}
       </span>

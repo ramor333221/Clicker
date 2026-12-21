@@ -183,6 +183,15 @@ export class GameService {
         await recomputeScores(db, sessionId);
       }
 
+      // Resume: every caller's personal deadline moves forward by the length of the pause.
+      if (t.shiftMs && s.currentQuestionId) {
+        await db.$executeRaw`
+          UPDATE call_states
+          SET question_heard_at = question_heard_at + make_interval(secs => ${t.shiftMs / 1000})
+          WHERE session_id = ${sessionId}::uuid AND question_id = ${s.currentQuestionId}::uuid
+            AND question_heard_at IS NOT NULL`;
+      }
+
       await db.domainEvent.create({
         data: {
           sessionId,
@@ -439,8 +448,9 @@ export class GameService {
       title: quiz.title,
       mode: quiz.mode,
       status: effectiveStatus(s, now),
-      /** In a break that began while a question was open: its clock keeps running. */
+      /** In a break: what it interrupted, and since when. An open question's clock stands still. */
       pausedFrom: s.pausedFrom,
+      pausedAt: s.pausedAt,
       version: s.version,
       answerRevealed: s.answerRevealed,
       screenBoard: s.screenBoard,
