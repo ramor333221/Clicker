@@ -5,7 +5,7 @@ import { startStack, TOKEN, type Stack } from './stack';
 
 /**
  * "Who sees and changes what", checked at the API without any screen: the admin, two hosts, a
- * blocked host and a visitor. The table is in תכנון המערכת.md.
+ * blocked host and a visitor. The table is in system-plan.md.
  */
 let s: Stack;
 let admin: HostClient;

@@ -1,9 +1,9 @@
 'use client';
 
 import { useUnsavedGuard } from '@/lib/unsaved';
-import { ask, askText, tell } from '@/components/Dialog';
+import { ask, askText } from '@/components/Dialog';
 import Link from 'next/link';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { DeleteGameButton } from '@/components/DeleteGame';
 import { ShieldIcon } from '@/components/Icons';
 import { Button, Card, ErrorNote, ModePill, Spinner } from '@/components/ui';
@@ -212,8 +212,6 @@ export default function AdminPage() {
         </ul>
       </Card>
 
-      <AddUser busy={busy !== null} run={run} />
-
       <MyContact
         phone={users.find((u) => u.isAdmin && u.email === me?.email)?.phone ?? null}
         busy={busy !== null}
@@ -347,76 +345,6 @@ function UserRow({ u, self, busy, run }: { u: AdminUser; self: boolean; busy: bo
         </span>
       )}
     </li>
-  );
-}
-
-function AddUser({ busy, run }: { busy: boolean; run: Run }) {
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    if (password.length < MIN_PASSWORD) {
-      void tell({
-        title: 'הסיסמה קצרה מדי',
-        message: `הסיסמה צריכה להיות באורך ${MIN_PASSWORD} תווים לפחות`,
-        tone: 'danger',
-      });
-      return;
-    }
-    await run('add', '/api/admin/users', 'POST', { name, email, password });
-    setName('');
-    setEmail('');
-    setPassword('');
-  }
-
-  const field =
-    'min-h-11 w-60 max-w-full rounded-full border-2 border-lilac-line bg-mist px-4 py-2 outline-none transition focus:border-violet focus:bg-white';
-  return (
-    <Card>
-      <h2 className="font-display mb-1 text-xl">הוספת משתמש</h2>
-      <p className="mb-4 text-sm text-ink-soft">החשבון פעיל מיד. מסרו למשתמש את הסיסמה.</p>
-      <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
-        <label className="flex max-w-full flex-col gap-1">
-          <span className="px-2 text-sm text-ink-soft">שם</span>
-          <input
-            required
-            minLength={2}
-            maxLength={60}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className={field}
-          />
-        </label>
-        <label className="flex max-w-full flex-col gap-1">
-          <span className="px-2 text-sm text-ink-soft">אימייל</span>
-          <input
-            required
-            type="email"
-            dir="ltr"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className={field}
-          />
-        </label>
-        <label className="flex max-w-full flex-col gap-1">
-          <span className="px-2 text-sm text-ink-soft">סיסמה ({MIN_PASSWORD} תווים לפחות)</span>
-          <input
-            required
-            type="text"
-            dir="ltr"
-            autoComplete="off"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className={field}
-          />
-        </label>
-        <Button type="submit" disabled={busy}>
-          הוספה
-        </Button>
-      </form>
-    </Card>
   );
 }
 
