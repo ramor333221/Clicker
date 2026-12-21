@@ -866,3 +866,16 @@ html.a11y-still *::after {
 html.a11y-still .check-burst-tick {
   stroke-dashoffset: 0;
 }
+
+/* The cookie notice: along the bottom, clear of the accessibility button's margin. */
+.cookie-notice {
+  position: fixed;
+  inset-block-end: 12px;
+  inset-inline-start: 12px;
+  inset-inline-end: 56px;
+  z-index: 40;
+  max-width: 46rem;
+  max-height: calc(100dvh - 24px);
+  margin-inline: auto;
+  overflow-y: auto;
+}

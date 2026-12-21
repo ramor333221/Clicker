@@ -19,6 +19,8 @@ export const EnvSchema = z.object({
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
   PHONE_HASH_KEY: base64Key,
   PHONE_ENC_KEY: base64Key,
+  /** Vercel sends it with the daily clean-up of old games; without it the clean-up is refused. */
+  CRON_SECRET: optional(z.string().min(16)),
   WEB_ORIGIN: z.string().url().default('http://localhost:3000'),
   /** The number callers dial, shown on the projector (read by the dashboard at runtime). */
   DIAL_NUMBER: optional(z.string().max(30)),

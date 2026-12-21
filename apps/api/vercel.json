@@ -8,5 +8,6 @@
   "functions": {
     "api/index.js": { "maxDuration": 30, "includeFiles": "dist/**" }
   },
+  "crons": [{ "path": "/internal/cleanup", "schedule": "0 1 * * *" }],
   "rewrites": [{ "source": "/(.*)", "destination": "/api" }]
 }

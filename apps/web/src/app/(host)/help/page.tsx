@@ -80,7 +80,7 @@ export default function HelpPage() {
               style={{ animationDelay: `${0.2 + i * 0.15}s` }}
             >
               <span className="text-lg" aria-hidden="true">
-                {i === 2 ? '⌨️' : '🔊'}
+                {i === 3 ? '⌨️' : '🔊'}
               </span>
               <span className="rounded-2xl rounded-tr-sm bg-white/12 px-4 py-2">{h}</span>
             </li>
@@ -132,7 +132,13 @@ const STEPS = [
   { icon: '☎️', title: 'מתקשרים', text: 'הקהל מחייג, מקיש את הקוד, ועונה במקשים 1–4.' },
 ];
 
-const HEARS = ['ברוכים הבאים לקליקר', 'הקישו את קוד המשחק', 'הקישו את תשובתכם', 'תשובתכם התקבלה'];
+const HEARS = [
+  'ברוכים הבאים לקליקר',
+  'מספר הטלפון והתשובות נשמרים',
+  'הקישו את קוד המשחק',
+  'הקישו את תשובתכם',
+  'תשובתכם התקבלה',
+];
 
 const OPTIONS = [
   {

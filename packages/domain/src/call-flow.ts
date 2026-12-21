@@ -147,7 +147,7 @@ function onNewCall(ctx: CallContext): Decision {
       effects: [],
     };
   }
-  return askPin(fresh, [text(he.welcome)]);
+  return askPin(fresh, [text(he.welcome), text(he.privacyNotice)]);
 }
 
 /** The name never blocks playing: with or without a recording, the caller goes on to the game. */

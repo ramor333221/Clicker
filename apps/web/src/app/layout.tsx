@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { AccessibilityMenu } from '@/components/AccessibilityMenu';
+import { CookieNotice } from '@/components/CookieNotice';
 import { DialogHost } from '@/components/Dialog';
 import './globals.css';
 
@@ -18,6 +19,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         </a>
         <AccessibilityMenu />
         {children}
+        <CookieNotice />
         <DialogHost />
       </body>
     </html>

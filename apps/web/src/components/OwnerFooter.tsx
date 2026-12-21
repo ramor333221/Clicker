@@ -45,11 +45,19 @@ export function OwnerFooter({
           )}
         </>
       )}
-      {/* On the projector the link is in the accessibility menu. */}
+      {/* Not on the projector; the accessibility statement is in its menu there. */}
       {!dark && (
-        <Link href="/accessibility" className={link}>
-          הצהרת נגישות
-        </Link>
+        <>
+          <Link href="/accessibility" className={link}>
+            הצהרת נגישות
+          </Link>
+          <Link href="/privacy" className={link}>
+            מדיניות פרטיות
+          </Link>
+          <Link href="/terms" className={link}>
+            תנאי שימוש
+          </Link>
+        </>
       )}
     </footer>
   );

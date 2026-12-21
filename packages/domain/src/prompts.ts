@@ -4,6 +4,8 @@
  */
 export const he = {
   welcome: 'ברוכים הבאים לקליקר',
+  /** Said on every new call, before the PIN: going on with the call is the caller's consent. */
+  privacyNotice: 'מספר הטלפון והתשובות שלכם נשמרים במערכת אם תמשיכו בשיחה אתם מאשרים זאת',
   welcomeBack: 'ברוכים השבים',
   sayName: 'אנא אמרו את שמכם לאחר הצליל',
   enterPin: 'הקישו את קוד המשחק בן שש הספרות',

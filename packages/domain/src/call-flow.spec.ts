@@ -58,7 +58,7 @@ const sounds = (speech: Speech[]) => speech.flatMap((s) => (s.kind === 'sound' ?
 describe('decideNext: joining', () => {
   it('greets a new caller and asks for the PIN', () => {
     const d = decideNext(ctx({ call: null, game: null }));
-    expect(texts(d.prompt.speech)).toEqual([he.welcome, he.enterPin]);
+    expect(texts(d.prompt.speech)).toEqual([he.welcome, he.privacyNotice, he.enterPin]);
     expect(d.prompt.action).toMatchObject({ type: 'digits', base: 'pin', min: 6, max: 6 });
     expect(d.next.step).toBe('ENTER_PIN');
   });
@@ -128,7 +128,7 @@ describe('decideNext: registration', () => {
 
   it('asks for the PIN first, then the name, on joining a game', () => {
     const start = decideNext(ctx({ call: null, game: null, registration: firstCall }));
-    expect(texts(start.prompt.speech)).toEqual([he.welcome, he.enterPin]);
+    expect(texts(start.prompt.speech)).toEqual([he.welcome, he.privacyNotice, he.enterPin]);
 
     const d = decideNext(
       ctx({

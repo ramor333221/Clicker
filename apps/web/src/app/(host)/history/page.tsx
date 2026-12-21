@@ -21,7 +21,9 @@ export default function HistoryPage() {
     <div className="flex flex-col gap-8">
       <div>
         <h1 className="font-display text-4xl">היסטוריה</h1>
-        <p className="mt-1 text-ink-soft">כל המשחקים שהופעלו, והתוצאות שלהם.</p>
+        <p className="mt-1 text-ink-soft">
+          כל המשחקים שהופעלו, והתוצאות שלהם. משחק נמחק לבד 30 יום אחרי שהסתיים.
+        </p>
       </div>
       {error && <ErrorNote>{error}</ErrorNote>}
       {!games && !error && <Spinner />}

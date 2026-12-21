@@ -14,7 +14,7 @@
  *   DIAL_NUMBER         optional, the phone number shown on the projector
  *   DASHBOARD_DOMAIN    optional, a nicer free name for the dashboard, e.g. klikerim-app.vercel.app
  *   YEMOT_SYSTEM, YEMOT_PASSWORD   optional, to play callers' recorded names
- * Missing app secrets (YEMOT_TOKEN, JWT_SECRET, phone keys) are generated once and saved there.
+ * Missing app secrets (YEMOT_TOKEN, JWT_SECRET, CRON_SECRET, phone keys) are generated once and saved there.
  */
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -61,6 +61,7 @@ function cliLogin() {
 const generated = {
   YEMOT_TOKEN: () => randomBytes(24).toString('hex'),
   JWT_SECRET: () => randomBytes(48).toString('hex'),
+  CRON_SECRET: () => randomBytes(32).toString('hex'),
   PHONE_HASH_KEY: () => randomBytes(32).toString('base64'),
   PHONE_ENC_KEY: () => randomBytes(32).toString('base64'),
 };
@@ -199,6 +200,8 @@ const apiEnv = (webOrigin) => ({
   WEB_ORIGIN: webOrigin,
   YEMOT_TOKEN: cfg.YEMOT_TOKEN,
   JWT_SECRET: cfg.JWT_SECRET,
+  // Vercel's daily cron sends it to /internal/cleanup (games are deleted 30 days after they end).
+  CRON_SECRET: cfg.CRON_SECRET,
   PHONE_HASH_KEY: cfg.PHONE_HASH_KEY,
   PHONE_ENC_KEY: cfg.PHONE_ENC_KEY,
   YEMOT_SYSTEM: cfg.YEMOT_SYSTEM,
