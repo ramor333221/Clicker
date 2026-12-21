@@ -12,10 +12,19 @@ export interface LiveGame {
   connected: boolean;
   /** Milliseconds left until the question closes for everyone, on the server's clock. */
   msLeft: number | null;
-  /** `position` goes with OPEN_AT: the question to open. */
-  act: (action: HostAction, position?: number) => Promise<void>;
+  /**
+   * One host action, or a few in a row (each on top of the one before). `position` goes with
+   * OPEN_AT: the question to open.
+   */
+  act: (action: HostAction | HostAction[], position?: number) => Promise<void>;
+  /** Loads the state again now, after a change made another way. */
+  reload: () => Promise<void>;
   busy: boolean;
 }
+
+/** A question is open for the callers: a break does not stop its clock. */
+export const isAsking = (g: Pick<GameSnapshot, 'status' | 'pausedFrom'>) =>
+  g.status === 'QUESTION_OPEN' || (g.status === 'PAUSED' && g.pausedFrom === 'QUESTION_OPEN');
 
 /**
  * Follows one game live: loads it over REST, then applies the snapshots the server pushes.
@@ -97,9 +106,7 @@ export function useGame(gameId: string): LiveGame {
 
   const closeAt = game?.questionCloseAt ? new Date(game.questionCloseAt).getTime() : null;
   const msLeft =
-    game?.status === 'QUESTION_OPEN' && closeAt
-      ? Math.max(0, closeAt - (now + skew.current))
-      : null;
+    game && isAsking(game) && closeAt ? Math.max(0, closeAt - (now + skew.current)) : null;
 
   // A question closes by time without any event: reload once it has.
   const timeUp = msLeft === 0;
@@ -108,14 +115,18 @@ export function useGame(gameId: string): LiveGame {
   }, [timeUp, reload]);
 
   const act = useCallback(
-    async (action: HostAction, position?: number) => {
+    async (action: HostAction | HostAction[], position?: number) => {
       if (!game) return;
       setBusy(true);
       try {
-        await api(`/api/games/${gameId}/actions`, {
-          method: 'POST',
-          body: { action, version: game.version, ...(position ? { position } : {}) },
-        });
+        let version = game.version;
+        for (const a of [action].flat()) {
+          const r = await api<{ version: number }>(`/api/games/${gameId}/actions`, {
+            method: 'POST',
+            body: { action: a, version, ...(a === 'OPEN_AT' && position ? { position } : {}) },
+          });
+          version = r.version;
+        }
         await reload();
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
@@ -127,5 +138,5 @@ export function useGame(gameId: string): LiveGame {
     [game, gameId, reload],
   );
 
-  return { game, error, connected, msLeft, act, busy };
+  return { game, error, connected, msLeft, act, reload, busy };
 }

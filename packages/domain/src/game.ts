@@ -40,8 +40,6 @@ export type GameEvent =
 export interface Transition {
   patch: Partial<SessionState> & { endedAt?: Date };
   event: GameEvent;
-  /** On resume: how far every saved deadline moves forward. */
-  shiftMs?: number;
 }
 
 /** Timers are data: an open question past its close time is closed, whoever asks. */
@@ -50,6 +48,18 @@ export function effectiveStatus(s: SessionState, now: Date): SessionStatus {
     return 'QUESTION_CLOSED';
   }
   return s.status;
+}
+
+/**
+ * The status as callers live it: a break does not stop the clock, so a question that was open when
+ * the break began can still be answered until its time is over.
+ */
+export function callerStatus(s: SessionState, now: Date): SessionStatus {
+  if (s.status === 'PAUSED' && s.pausedFrom === 'QUESTION_OPEN') {
+    const open = !s.questionCloseAt || now < s.questionCloseAt;
+    return open ? 'QUESTION_OPEN' : 'PAUSED';
+  }
+  return effectiveStatus(s, now);
 }
 
 /** The question after the current one, by position; the first one from the lobby. */
@@ -174,23 +184,22 @@ export function pauseGame(s: SessionState, now: Date): Transition {
   };
 }
 
-/** Resuming moves every deadline forward by the length of the pause. */
+/**
+ * Ends the break. The clock kept running: a question whose time is not over is still open, and
+ * one whose time ended during the break is closed.
+ */
 export function resumeGame(s: SessionState, now: Date): Transition {
   if (s.status !== 'PAUSED' || !s.pausedAt) {
     throw new DomainError('NOT_PAUSED', 'The game is not paused');
   }
-  const shiftMs = Math.max(0, now.getTime() - s.pausedAt.getTime());
-  const shift = (d: Date | null) => (d ? new Date(d.getTime() + shiftMs) : null);
+  const pausedMs = Math.max(0, now.getTime() - s.pausedAt.getTime());
   return {
     patch: {
       status: s.pausedFrom ?? 'LOBBY',
       pausedAt: null,
       pausedFrom: null,
-      questionOpenedAt: shift(s.questionOpenedAt),
-      questionCloseAt: shift(s.questionCloseAt),
     },
-    event: { type: 'GAME_RESUMED', pausedMs: shiftMs },
-    shiftMs,
+    event: { type: 'GAME_RESUMED', pausedMs },
   };
 }
 

@@ -15,7 +15,7 @@ import { KEY_COLORS } from '@/lib/config';
 import { useDialNumber } from '@/lib/public-info';
 import { ScreenLangContext, useScreenText } from '@/lib/screen-text';
 import type { GameSnapshot } from '@/lib/types';
-import { useGame } from '@/lib/use-game';
+import { isAsking, useGame } from '@/lib/use-game';
 
 /** The big screen in the room. Shows nothing the host must keep hidden until they reveal it. */
 export default function ScreenPage() {
@@ -27,8 +27,8 @@ export default function ScreenPage() {
 
   // When time runs out (or the host closes the question) the results show at once: the
   // percentage for each answer and, in a quiz, the correct one.
-  const timeUp = game?.status === 'QUESTION_OPEN' && msLeft === 0;
-  const showResults = !!game && (game.status !== 'QUESTION_OPEN' || timeUp);
+  const timeUp = !!game && isAsking(game) && msLeft === 0;
+  const showResults = !!game && (!isAsking(game) || timeUp);
   const hasAnswer = game?.question?.correctOption != null && game.mode === 'QUIZ';
 
   // Confetti only once, for the winners at the end.
@@ -88,7 +88,7 @@ function ScreenBody({
     >
       <Blobs dark />
       <Confetti burst={bigBurst} count={140} />
-      {game?.status === 'QUESTION_OPEN' && msLeft !== null && msLeft > 0 && msLeft <= 5_000 && (
+      {msLeft !== null && msLeft > 0 && msLeft <= 5_000 && (
         <div className="edge-alarm pointer-events-none fixed inset-0 z-0" aria-hidden="true" />
       )}
       {live && game && <SideFeed items={game.activity ?? []} serverNow={game.serverNow} />}
@@ -98,7 +98,7 @@ function ScreenBody({
           <span style={{ zoom: 'var(--screen-scale, 1)' }}>
             <Logo light size={56} tagline={t.tagline} />
           </span>
-          {live && game && (
+          {live && game?.pin && (
             <span className="flex items-center gap-3">
               <span className="flex items-center gap-2 rounded-full bg-white/10 px-5 py-2 text-lg text-lilac-soft">
                 <UsersIcon className="text-mint" />
@@ -129,7 +129,15 @@ function ScreenBody({
           tabIndex={-1}
           className={`flex min-h-0 flex-1 flex-col ${live ? 'pe-[18.125rem]' : ''}`}
         >
-          {game?.partScreen && game.status !== 'ENDED' ? (
+          {game?.status === 'LOBBY' && !game.pin ? (
+            // Until the admin approves the game there is nothing to join yet.
+            <div className="flex flex-1 flex-col items-center justify-center gap-6 text-center">
+              <h1 className="font-display text-4xl text-lilac-soft" dir="auto">
+                {game.title}
+              </h1>
+              <p className="font-display text-5xl">🔒 {t.notOpenYet}</p>
+            </div>
+          ) : game?.partScreen && game.status !== 'ENDED' ? (
             <PartScreen key={game.partScreen.number} part={game.partScreen} />
           ) : game && game.mode === 'QUIZ' && game.screenBoard !== 'NONE' ? (
             <BoardView
@@ -147,7 +155,7 @@ function ScreenBody({
           ) : game.status === 'LOBBY' ? (
             <Lobby
               dial={dial}
-              pin={game.pin}
+              pin={game.pin ?? ''}
               title={game.title}
               count={game.connectedCalls}
               joins={game.recentJoins}
@@ -398,6 +406,10 @@ function QuestionView({
             {t.surveyChip}
           </span>
         )}
+        {/* A break while the clock still runs; once it is over the badge beside the question says it. */}
+        {game.status === 'PAUSED' && !showResults && (
+          <span className="rounded-full bg-coral px-4 py-1 text-lg text-midnight">{t.paused}</span>
+        )}
       </div>
       <div
         className={`flex items-center justify-between gap-10 rounded-[2.75rem] px-10 py-7 ${survey ? 'bg-mint/[0.08] ring-2 ring-mint/50' : 'bg-white/[0.07] ring-1 ring-white/10'}`}
@@ -413,7 +425,7 @@ function QuestionView({
             </span>
           ))}
         </h1>
-        {msLeft !== null && !timeUp && game.status === 'QUESTION_OPEN' ? (
+        {msLeft !== null && !timeUp ? (
           <div className={`shrink-0 ${msLeft <= 5_000 ? 'urgent' : ''}`}>
             <Countdown msLeft={msLeft} totalSec={question.timeLimitSec} size="9.5rem" />
           </div>

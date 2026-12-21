@@ -6,7 +6,6 @@ import {
   audioReady,
   enableAudio,
   holdAudio,
-  isMusicOn,
   isMuted,
   setMood,
   setMusic,
@@ -14,7 +13,8 @@ import {
   sfx,
 } from '@/lib/sound';
 import type { GameSnapshot } from '@/lib/types';
-import { MusicIcon, SoundIcon } from './Icons';
+import { isAsking } from '@/lib/use-game';
+import { SoundIcon } from './Icons';
 
 /** Plays the game's sounds as it moves on, and silences everything once it is over. */
 export function useScreenSounds(game: GameSnapshot | null, msLeft: number | null): void {
@@ -32,7 +32,7 @@ export function useScreenSounds(game: GameSnapshot | null, msLeft: number | null
   useEffect(() => () => holdAudio(true), []);
 
   // The tune quickens while a question is open.
-  const tense = game?.status === 'QUESTION_OPEN' && msLeft !== null && msLeft > 0;
+  const tense = msLeft !== null && msLeft > 0;
   useEffect(() => {
     setMood(tense ? 'tense' : 'calm');
   }, [tense]);
@@ -43,7 +43,7 @@ export function useScreenSounds(game: GameSnapshot | null, msLeft: number | null
     if (!game || !p || p.id !== game.id || !audioReady()) return;
     if (game.connectedCalls > p.connectedCalls || game.participants > p.participants) sfx.join();
     const sameQuestion = p.question?.id === game.question?.id;
-    if (game.status === 'QUESTION_OPEN' && (p.status !== 'QUESTION_OPEN' || !sameQuestion)) {
+    if (isAsking(game) && (!isAsking(p) || !sameQuestion)) {
       sfx.question();
     }
     // Answers coming in: a small pluck (at most a few a second, however many arrive).
@@ -51,14 +51,14 @@ export function useScreenSounds(game: GameSnapshot | null, msLeft: number | null
       lastPluck.current = Date.now();
       sfx.answer();
     }
-    if (p.status === 'QUESTION_OPEN' && game.status === 'QUESTION_CLOSED') timeUp(game);
+    if (isAsking(p) && game.status === 'QUESTION_CLOSED') timeUp(game);
     if (game.screenBoard !== p.screenBoard && game.screenBoard !== 'NONE') sfx.board();
     if (p.status !== 'ENDED' && game.status === 'ENDED') sfx.winners();
   }, [game]);
 
   // The last five seconds: one tick a second; at zero, the bell and the results.
   useEffect(() => {
-    if (msLeft === 0 && game?.status === 'QUESTION_OPEN' && audioReady()) timeUp(game);
+    if (msLeft === 0 && game && isAsking(game) && audioReady()) timeUp(game);
     if (msLeft === null || msLeft <= 0 || msLeft > 5_000 || !audioReady()) {
       if (msLeft === null || msLeft > 5_000) lastTick.current = null;
       return;
@@ -81,59 +81,34 @@ export function useScreenSounds(game: GameSnapshot | null, msLeft: number | null
 }
 
 /**
- * The host's sound switch, on the control page: the computer that runs the game plays the sounds
- * (through the room's speakers). Browsers allow sound only after a click, so the first click turns
- * sound on; then sound and the background tune switch separately.
+ * The one sound button, on the control page: the computer that runs the game plays the sounds and
+ * the tune (through the room's speakers). Browsers allow sound only after a click, so it starts off.
  */
-export function SoundControls() {
-  const [ready, setReady] = useState(false);
-  const [muted, setM] = useState(false);
-  const [music, setMu] = useState(true);
+export function SoundButton() {
+  const [on, setOn] = useState(false);
   useEffect(() => {
-    setM(isMuted());
-    setMu(isMusicOn());
-    setReady(audioReady());
+    // Coming from another game, the audio needs a moment to start again.
+    const t = setTimeout(() => setOn(audioReady() && !isMuted()), 300);
+    return () => clearTimeout(t);
   }, []);
 
-  if (!ready) {
-    return (
-      <button
-        onClick={() => void enableAudio().then(() => setReady(true))}
-        className="flex min-h-11 items-center gap-2 rounded-full bg-sun px-4 py-2 font-medium text-midnight shadow-[0_4px_0_#C9962A] transition hover:scale-105"
-      >
-        <SoundIcon className="text-xl" /> הפעלת צלילים
-      </button>
-    );
+  async function toggle() {
+    if (on) setMuted(true);
+    else {
+      setMuted(false);
+      setMusic(true);
+      await enableAudio();
+    }
+    setOn(!on);
   }
-  const btn = (on: boolean) =>
-    `flex h-11 items-center gap-1.5 rounded-full px-3 text-sm transition ${on ? 'bg-mint/40 text-ink' : 'bg-mist-2 text-ink-soft'} hover:brightness-95`;
   return (
-    <span className="flex gap-2">
-      <button
-        className={btn(!muted)}
-        aria-label="צלילים"
-        aria-pressed={!muted}
-        title={muted ? 'הפעלת צלילים' : 'השתקה'}
-        onClick={() => {
-          setMuted(!muted);
-          setM(!muted);
-        }}
-      >
-        <SoundIcon off={muted} className="text-xl" /> {muted ? 'מושתק' : 'צלילים'}
-      </button>
-      <button
-        className={btn(music && !muted)}
-        aria-label="מנגינת רקע"
-        aria-pressed={music}
-        title={music ? 'כיבוי מנגינת רקע' : 'הפעלת מנגינת רקע'}
-        onClick={() => {
-          setMusic(!music);
-          setMu(!music);
-        }}
-      >
-        <MusicIcon off={!music} className="text-xl" /> מנגינה
-      </button>
-    </span>
+    <button
+      type="button"
+      onClick={() => void toggle()}
+      className={`flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-medium transition hover:brightness-95 ${on ? 'border-2 border-lilac-line bg-white text-ink' : 'bg-sun text-midnight'}`}
+    >
+      <SoundIcon off={!on} className="text-xl" /> {on ? 'השתקת הצלילים' : 'הפעלת הצלילים'}
+    </button>
   );
 }
 

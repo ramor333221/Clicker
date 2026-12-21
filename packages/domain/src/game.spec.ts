@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  callerStatus,
   closeQuestion,
   effectiveStatus,
   endGame,
@@ -81,15 +82,29 @@ describe('game state machine', () => {
     expect(t.event).toMatchObject({ type: 'QUESTION_CLOSED', early: true });
   });
 
-  it('resuming shifts every deadline by the length of the pause', () => {
+  it('a break does not stop the clock of an open question', () => {
     const open = apply(lobby, openNextQuestion(lobby, questions, t0));
     const paused = apply(open, pauseGame(open, at(5)));
     expect(paused.status).toBe('PAUSED');
 
-    const r = resumeGame(paused, at(65));
-    expect(r.shiftMs).toBe(60_000);
-    expect(r.patch.status).toBe('QUESTION_OPEN');
-    expect(r.patch.questionCloseAt!.getTime()).toBe(open.questionCloseAt!.getTime() + 60_000);
+    // Callers can still answer until the time is over; then they are told about the break.
+    const closeAt = open.questionCloseAt!;
+    const justBefore = new Date(closeAt.getTime() - 1);
+    expect(callerStatus(paused, justBefore)).toBe('QUESTION_OPEN');
+    expect(callerStatus(paused, closeAt)).toBe('PAUSED');
+
+    const early = apply(paused, resumeGame(paused, justBefore));
+    expect(early.questionCloseAt).toEqual(closeAt);
+    expect(effectiveStatus(early, justBefore)).toBe('QUESTION_OPEN');
+    const late = apply(paused, resumeGame(paused, at(65)));
+    expect(effectiveStatus(late, at(65))).toBe('QUESTION_CLOSED');
+  });
+
+  it('a break between questions is a break for the callers too', () => {
+    const open = apply(lobby, openNextQuestion(lobby, questions, t0));
+    const closed = apply(open, closeQuestion(open, at(3)));
+    const paused = apply(closed, pauseGame(closed, at(4)));
+    expect(callerStatus(paused, at(5))).toBe('PAUSED');
   });
 
   it('cannot resume a game that is not paused', () => {

@@ -17,7 +17,8 @@ export const POLL_MS = 1_500;
 /** Answer-key colours, by key 1-4. */
 export const KEY_COLORS = ['#6C8CFF', '#FFC94D', '#3DDBB0', '#FF7A6B'] as const;
 
-/** 482913 -> "482 913" */
-export function formatPin(pin: string): string {
+/** 482913 -> "482 913"; a code that is not open yet -> "******" */
+export function formatPin(pin: string | null): string {
+  if (!pin) return '******';
   return `${pin.slice(0, 3)} ${pin.slice(3)}`;
 }

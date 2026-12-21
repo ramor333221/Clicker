@@ -8,7 +8,7 @@ import type { GameSummary } from '@/lib/types';
 
 /**
  * A shortcut back to the game being run: while one of the host's own games is open (waiting or
- * playing), every dashboard page shows a bar that leads straight back to its control page.
+ * playing), the other dashboard pages show a bar that leads straight back to its control page.
  */
 export function ActiveGameBar() {
   const path = usePathname();
@@ -28,10 +28,8 @@ export function ActiveGameBar() {
     };
   }, [path]);
 
-  // The quizzes page lists the running games itself.
-  const shown = path.startsWith('/quizzes')
-    ? []
-    : games.filter((g) => !path.startsWith(`/games/${g.id}`)).slice(0, 2);
+  // The quizzes page lists the running games itself; a control page keeps its whole screen.
+  const shown = path.startsWith('/quizzes') || path.startsWith('/games/') ? [] : games.slice(0, 2);
   if (shown.length === 0) return null;
   return (
     <aside

@@ -68,7 +68,16 @@ async function makeHost(email: string, role: 'ADMIN' | 'HOST') {
 
 async function dinaGame() {
   const q = await dina.createQuiz(QUIZ);
-  return dina.startGame(q.id);
+  const g = await dina.startGame(q.id);
+  // The code is not told until the admin approves: here it is read from the database.
+  const { pin } = await s.prisma.gameSession.findUniqueOrThrow({ where: { id: g.id } });
+  return { ...g, shownPin: g.pin as string | null, pin };
+}
+
+/** The code as the host's games list shows it. */
+async function listedPin(id: string) {
+  const all = await dina.request<{ id: string; pin: string | null }[]>('GET', '/api/games');
+  return all.find((x) => x.id === id)!.pin;
 }
 
 beforeAll(async () => {
@@ -157,7 +166,9 @@ describe('opening a game', () => {
   it('waits for the admin: no running, no callers, until approved for 30 days', async () => {
     const g = await dinaGame();
     const st = await dina.state(g.id);
-    expect(st).toMatchObject({ approval: 'PENDING', approvedUntil: null });
+    expect(st).toMatchObject({ approval: 'PENDING', approvedUntil: null, pin: null });
+    expect(g.shownPin).toBeNull();
+    expect(await listedPin(g.id)).toBeNull();
 
     expect(await body(dina.act(g.id, { action: 'OPEN_NEXT', version: g.version }))).toContain(
       'AWAITING_APPROVAL',
@@ -176,6 +187,8 @@ describe('opening a game', () => {
     expect(days).toBeGreaterThan(29.99);
     expect(days).toBeLessThan(30.01);
 
+    expect(await dina.state(g.id)).toMatchObject({ pin: g.pin });
+    expect(await listedPin(g.id)).toBe(g.pin);
     expect(await dialPin(g.pin)).toContain(he.joined);
     const v = (await dina.state(g.id)).version;
     expect((await dina.act(g.id, { action: 'OPEN_NEXT', version: v })).status).toBe(

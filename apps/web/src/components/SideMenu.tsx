@@ -1,13 +1,17 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useDialogFocus } from '@/lib/use-dialog-focus';
+import { MenuIcon } from './Icons';
 import { Logo } from './Logo';
 import { NavItems } from './Nav';
 import { OwnerFooter } from './OwnerFooter';
 
-/** The main menu, hidden at the side of the screen: a button that opens it. */
-export function SideMenu() {
+/**
+ * The main menu, hidden at the side of the screen: a button that opens it. `children` are the
+ * page's own rare actions, under the links.
+ */
+export function SideMenu({ children }: { children?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   return (
@@ -18,9 +22,9 @@ export function SideMenu() {
         aria-expanded={open}
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
-        className="font-display flex min-h-11 items-center gap-2 rounded-full bg-midnight px-4 text-white hover:bg-midnight-2"
+        className="flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-medium shadow-[0_4px_16px_rgba(75,50,184,0.08)] transition hover:bg-mist-2"
       >
-        <span aria-hidden="true">☰</span> תפריט
+        <MenuIcon className="text-lg" /> תפריט
       </button>
       {open && (
         <Panel
@@ -28,13 +32,21 @@ export function SideMenu() {
             setOpen(false);
             if (back) button.current?.focus();
           }}
-        />
+        >
+          {children}
+        </Panel>
       )}
     </>
   );
 }
 
-function Panel({ onClose }: { onClose: (backToButton: boolean) => void }) {
+function Panel({
+  onClose,
+  children,
+}: {
+  onClose: (backToButton: boolean) => void;
+  children?: ReactNode;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const first = useRef<HTMLButtonElement>(null);
   const close = useRef(onClose);
@@ -88,6 +100,7 @@ function Panel({ onClose }: { onClose: (backToButton: boolean) => void }) {
         <nav aria-label="תפריט ראשי" className="flex flex-col items-stretch gap-1 *:text-start">
           <NavItems />
         </nav>
+        {children}
         <OwnerFooter className="mt-auto" />
       </div>
     </div>

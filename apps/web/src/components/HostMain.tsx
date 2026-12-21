@@ -2,7 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { isEditor } from '@/lib/is-editor';
+import { isOneScreen } from '@/lib/one-screen';
 import { OwnerFooter } from './OwnerFooter';
 
 /**
@@ -13,30 +13,27 @@ import { OwnerFooter } from './OwnerFooter';
  */
 export function HostShell({ children }: { children: ReactNode }) {
   const path = usePathname();
-  const oneScreen = path.startsWith('/games/') || isEditor(path);
   return (
     <div
-      className={`flex min-h-screen flex-col ${oneScreen ? 'lg:h-dvh lg:min-h-0 lg:overflow-y-auto' : ''}`}
+      className={`flex min-h-screen flex-col ${isOneScreen(path) ? 'lg:h-dvh lg:min-h-0 lg:overflow-y-auto' : ''}`}
     >
       {children}
     </div>
   );
 }
 
-/** In the editor, on wide screens, the footer's links are in the side menu. */
+/** On the one-screen pages, on wide screens, the footer's links are in the side menu. */
 export function HostFooter() {
-  return <OwnerFooter className={`pb-4 ${isEditor(usePathname()) ? 'lg:hidden' : ''}`} />;
+  return <OwnerFooter className={`pb-4 ${isOneScreen(usePathname()) ? 'lg:hidden' : ''}`} />;
 }
 
 export function HostMain({ children }: { children: ReactNode }) {
   const path = usePathname();
-  const game = path.startsWith('/games/');
-  const editor = isEditor(path);
   return (
     <main
       id="main"
       tabIndex={-1}
-      className={`mx-auto w-full flex-1 px-4 sm:px-6 ${editor ? 'flex min-h-0 max-w-none flex-col py-3' : game ? 'flex max-w-none flex-col pt-5 pb-3' : 'max-w-6xl pt-8 pb-10'}`}
+      className={`mx-auto w-full flex-1 px-4 sm:px-6 ${isOneScreen(path) ? 'flex min-h-0 max-w-none flex-col py-3' : 'max-w-6xl pt-8 pb-10'}`}
     >
       {children}
     </main>

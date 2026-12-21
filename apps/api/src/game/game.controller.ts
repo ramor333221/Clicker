@@ -29,6 +29,7 @@ import { HostAuthGuard } from '../auth/auth.guard';
 import { CurrentHost } from '../auth/current-host.decorator';
 import type { Actor } from '../auth/actor';
 import { ZodPipe } from '../common/zod.pipe';
+import { pinToShow } from './approval';
 import { GameService } from './game.service';
 
 @Controller('api/games')
@@ -44,7 +45,7 @@ export class GameController {
   @Post()
   async start(@CurrentHost() host: Actor, @Body(new ZodPipe(StartGameSchema)) body: StartGame) {
     const s = await this.games.startGame(host, body.quizId);
-    return { id: s.id, pin: s.pin, version: s.version };
+    return { id: s.id, pin: pinToShow(s, new Date()), version: s.version };
   }
 
   @Get(':id')

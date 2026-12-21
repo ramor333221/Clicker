@@ -15,12 +15,12 @@ export const PART_LOOK: Record<
     emblem: '★',
   },
   sun: {
-    name: 'שמש',
+    name: 'זהב',
     color: '#FFC94D',
     deep: '#C9962A',
     text: '#7A5200',
     ink: '#160F33',
-    emblem: '☀',
+    emblem: '♛',
   },
   mint: {
     name: 'מנטה',

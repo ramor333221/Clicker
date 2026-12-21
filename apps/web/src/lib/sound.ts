@@ -64,10 +64,6 @@ export function setMuted(m: boolean): void {
   if (master && ctx) master.gain.setTargetAtTime(m ? 0 : VOLUME, ctx.currentTime, 0.05);
 }
 
-export function isMusicOn(): boolean {
-  return musicOn;
-}
-
 export function setMusic(on: boolean): void {
   musicOn = on;
   localStorage.setItem('klk-music', on ? '1' : '0');

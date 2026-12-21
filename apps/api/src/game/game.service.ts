@@ -34,7 +34,7 @@ import { PhoneCrypto } from '../participants/phone-crypto';
 
 export { formatPhone };
 import { PrismaService } from '../prisma/prisma.service';
-import { assertPlayable } from './approval';
+import { assertPlayable, pinToShow } from './approval';
 import { inGameOrder } from './game-view';
 
 /** Matches no question: used when no question is current. */
@@ -183,15 +183,6 @@ export class GameService {
         await recomputeScores(db, sessionId);
       }
 
-      // Resume: every caller's personal deadline moves forward by the length of the pause.
-      if (t.shiftMs && s.currentQuestionId) {
-        await db.$executeRaw`
-          UPDATE call_states
-          SET question_heard_at = question_heard_at + make_interval(secs => ${t.shiftMs / 1000})
-          WHERE session_id = ${sessionId}::uuid AND question_id = ${s.currentQuestionId}::uuid
-            AND question_heard_at IS NOT NULL`;
-      }
-
       await db.domainEvent.create({
         data: {
           sessionId,
@@ -238,6 +229,7 @@ export class GameService {
 
   /** The host's games, newest first: running games for live control, ended ones for history. */
   async list(actor: Actor) {
+    const now = new Date();
     const games = await this.prisma.gameSession.findMany({
       where: { quiz: ownedBy(actor) },
       orderBy: { createdAt: 'desc' },
@@ -258,7 +250,7 @@ export class GameService {
       id: g.id,
       title: g.quiz.title,
       mode: g.quiz.mode,
-      pin: g.status === 'ENDED' ? null : g.pin,
+      pin: g.status === 'ENDED' ? null : pinToShow(g, now),
       status: g.status,
       participants: g._count.participants,
       createdAt: g.createdAt,
@@ -442,10 +434,13 @@ export class GameService {
 
     return {
       id: s.id,
-      pin: s.pin,
+      /** null until the admin approves the game: the dashboard shows ******. */
+      pin: pinToShow(s, now),
       title: quiz.title,
       mode: quiz.mode,
       status: effectiveStatus(s, now),
+      /** In a break that began while a question was open: its clock keeps running. */
+      pausedFrom: s.pausedFrom,
       version: s.version,
       answerRevealed: s.answerRevealed,
       screenBoard: s.screenBoard,

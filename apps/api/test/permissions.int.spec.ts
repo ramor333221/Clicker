@@ -59,7 +59,8 @@ async function game(host: HostClient, approve = true) {
   const q = await host.createQuiz(QUIZ);
   const g = await host.startGame(q.id);
   if (approve) await admin.request('POST', `/api/admin/games/${g.id}/approve`);
-  return { ...g, quizId: q.id };
+  // The code is told only once the game is approved.
+  return { ...g, pin: approve ? (await host.state(g.id)).pin : g.pin, quizId: q.id };
 }
 async function call(phone: string, pin: string) {
   const p = new FakePhone({ baseUrl: s.baseUrl, token: TOKEN, phone });

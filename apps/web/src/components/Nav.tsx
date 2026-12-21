@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { api } from '@/lib/api';
-import { isEditor } from '@/lib/is-editor';
+import { isOneScreen } from '@/lib/one-screen';
 import { renameMe, useAdminSummary, useMe } from '@/lib/me';
 import { askText, tell } from './Dialog';
 import { ClockIcon, HelpIcon, ListIcon, ShieldIcon, UsersIcon } from './Icons';
@@ -17,14 +17,12 @@ const links = [
   { href: '/help', label: 'עזרה', Icon: HelpIcon },
 ];
 
-/** The bar at the top. The quiz editor needs the whole screen: there the menu is a side panel. */
+/** The bar at the top. The one-screen pages need all of it: there the menu is a side panel. */
 export function Nav() {
   const path = usePathname();
-  if (isEditor(path)) return null;
+  if (isOneScreen(path)) return null;
   return (
-    <header
-      className={`mx-auto flex w-full flex-wrap items-center justify-between gap-4 px-4 pt-6 sm:px-6 ${path.startsWith('/games/') ? 'max-w-none' : 'max-w-6xl'}`}
-    >
+    <header className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-4 px-4 pt-6 sm:px-6">
       <Link href="/quizzes" aria-label="Clicker, לדף הבית">
         <Logo />
       </Link>
@@ -90,6 +88,12 @@ export function NavItems() {
       </button>
     </>
   );
+}
+
+/** The logged-in user, for a page that has no menu bar. */
+export function AccountChip() {
+  const me = useMe();
+  return me && <UserChip name={me.name} email={me.email} isAdmin={me.isAdmin} />;
 }
 
 /** Who is logged in: a coloured initial and the name. Click to change the name. */

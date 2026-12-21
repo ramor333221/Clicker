@@ -53,7 +53,7 @@ export function ApprovalNotice({ game }: { game: Pick<GameSnapshot, 'id'> & Appr
   return (
     <div
       role="status"
-      className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border-2 border-sun bg-[#FFF8E6] px-6 py-4"
+      className="flex flex-wrap items-center justify-between shrink-0 gap-x-3 gap-y-1 rounded-3xl border-2 border-sun bg-[#FFF8E6] px-5 py-2"
     >
       <span>
         <strong>{expired ? 'תוקף האישור של המשחק פג.' : 'המשחק ממתין לאישור המנהל.'}</strong>{' '}

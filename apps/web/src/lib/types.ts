@@ -19,10 +19,13 @@ export interface QuestionView {
 /** The live state of one game, as the API's GET /api/games/:id and the 'game' socket event send it. */
 export interface GameSnapshot {
   id: string;
-  pin: string;
+  /** null until the admin approves the game: shown as ******. */
+  pin: string | null;
   title: string;
   mode: QuizMode;
   status: GameStatus;
+  /** In a break: what it interrupted. An open question's clock keeps running. */
+  pausedFrom?: GameStatus | null;
   version: number;
   answerRevealed: boolean;
   approval: GameApproval;

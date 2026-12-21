@@ -9,6 +9,15 @@ export function playableWhere(now: Date): Prisma.GameSessionWhereInput {
   };
 }
 
+/** The code of a game, sent to the dashboard only while callers may join with it. */
+export function pinToShow(
+  s: { pin: string; approval: GameApproval; approvedUntil: Date | null },
+  now: Date,
+): string | null {
+  const open = s.approval === 'APPROVED' && (!s.approvedUntil || s.approvedUntil > now);
+  return open ? s.pin : null;
+}
+
 /** Refuses running a game that waits for the admin, was refused, or whose approval ran out. */
 export function assertPlayable(
   s: { approval: GameApproval; approvedUntil: Date | null },

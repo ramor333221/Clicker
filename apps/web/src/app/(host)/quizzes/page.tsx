@@ -8,6 +8,7 @@ import { Button, ButtonLink, Card, ErrorNote, ModePill, Spinner } from '@/compon
 import { approvalLabel } from '@/components/Approval';
 import { TrashIcon } from '@/components/Icons';
 import { api, ApiError } from '@/lib/api';
+import { formatPin } from '@/lib/config';
 import type { GameSummary, QuizSummary } from '@/lib/types';
 
 export default function QuizzesPage() {
@@ -90,7 +91,7 @@ export default function QuizzesPage() {
                   <span className="animate-pulse-dot h-2.5 w-2.5 rounded-full bg-mint" />
                   {g.title}
                   <span className="font-display text-ink-soft" dir="ltr">
-                    {g.pin}
+                    {formatPin(g.pin)}
                   </span>
                   {g.owner && <span className="text-sm text-ink-soft">· {g.owner}</span>}
                   {approvalLabel(g) && (
