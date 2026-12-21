@@ -5,16 +5,16 @@ import { useState, type ReactNode } from 'react';
 import {
   ArrowDownIcon,
   ArrowUpIcon,
+  CapIcon,
   ChartIcon,
   CheckIcon,
   ClockIcon,
-  FlagIcon,
-  FlaskIcon,
-  HelpIcon,
   LayersIcon,
+  MessageIcon,
   PlusIcon,
   ShuffleIcon,
   TrashIcon,
+  TrophyIcon,
   XIcon,
 } from '../Icons';
 import { PART_LOOK, PART_THEMES } from '../Parts';
@@ -27,13 +27,29 @@ const field =
 
 /** How each kind of question looks in the editor: its colour, icon and name. */
 export const KIND = {
-  quiz: { name: 'שאלת חידון', Icon: HelpIcon, tint: 'bg-white', badge: 'bg-haze text-ink' },
-  poll: { name: 'שאלת סקר', Icon: ChartIcon, tint: 'bg-[#ECFBF6]', badge: 'bg-mint text-midnight' },
+  quiz: {
+    name: 'שאלת חידון',
+    word: 'חידון',
+    Icon: TrophyIcon,
+    tint: 'bg-white',
+    badge: 'bg-violet text-white',
+    ink: 'text-violet-deep',
+  },
+  poll: {
+    name: 'שאלת סקר',
+    word: 'סקר',
+    Icon: ChartIcon,
+    tint: 'bg-[#ECFBF6]',
+    badge: 'bg-mint text-midnight',
+    ink: 'text-[#0D5F4D]',
+  },
   trial: {
     name: 'שאלת ניסיון',
-    Icon: FlaskIcon,
+    word: 'ניסיון',
+    Icon: CapIcon,
     tint: 'bg-[#FFF9E8]',
     badge: 'bg-sun text-midnight',
+    ink: 'text-[#6F4C00]',
   },
 } as const;
 
@@ -174,37 +190,12 @@ export function QuestionFields({
                   onClick={() => onPoll(x === 'poll')}
                   className={`flex h-9 items-center gap-1.5 rounded-lg px-3 transition ${kind === x ? KIND[x].badge : 'text-ink-soft enabled:hover:bg-mist'}`}
                 >
-                  <Icon /> {x === 'quiz' ? 'חידון' : 'סקר'}
+                  <Icon /> {KIND[x].word}
                 </button>
               );
             })}
           </div>
         )}
-        <span className="flex-1" />
-        <div className="flex flex-wrap items-center gap-1">
-          {onPart && (
-            <Tool onClick={onPart}>
-              <LayersIcon /> חלק חדש מכאן
-            </Tool>
-          )}
-          {!locked && count > 1 && (
-            <>
-              {kind !== 'trial' && (
-                <>
-                  <Tool label="הזזת השאלה למעלה" disabled={!canUp} onClick={() => onMove(-1)}>
-                    <ArrowUpIcon />
-                  </Tool>
-                  <Tool label="הזזת השאלה למטה" disabled={!canDown} onClick={() => onMove(1)}>
-                    <ArrowDownIcon />
-                  </Tool>
-                </>
-              )}
-              <Tool danger onClick={onRemove}>
-                <TrashIcon /> מחיקה
-              </Tool>
-            </>
-          )}
-        </div>
       </div>
 
       {kind !== 'quiz' && (
@@ -223,7 +214,7 @@ export function QuestionFields({
         disabled={locked}
         value={q.text}
         onChange={(e) => onChange({ text: e.target.value })}
-        className={`${field} resize-none py-3 text-lg`}
+        className={`${field} resize-none py-2.5`}
       />
 
       {poll ? (
@@ -278,6 +269,31 @@ export function QuestionFields({
           </span>
         )}
       </div>
+
+      {(onPart || (!locked && count > 1)) && (
+        <div className="-mx-2.5 flex flex-wrap items-center gap-x-2 border-t border-lilac-line/60 pt-3">
+          {!locked && count > 1 && kind !== 'trial' && (
+            <>
+              <Tool disabled={!canUp} onClick={() => onMove(-1)}>
+                <ArrowUpIcon /> העלאה ברשימה
+              </Tool>
+              <Tool disabled={!canDown} onClick={() => onMove(1)}>
+                <ArrowDownIcon /> הורדה ברשימה
+              </Tool>
+            </>
+          )}
+          {onPart && (
+            <Tool onClick={onPart}>
+              <LayersIcon /> חלק חדש מכאן
+            </Tool>
+          )}
+          {!locked && count > 1 && (
+            <Tool danger onClick={onRemove}>
+              <TrashIcon /> מחיקה
+            </Tool>
+          )}
+        </div>
+      )}
     </>
   );
 }
@@ -328,7 +344,7 @@ function Answers({
             disabled={locked}
             value={x.value}
             onChange={(e) => onSet(options.map((o, j) => (j === x.at ? e.target.value : o)))}
-            className={`${field} h-11 min-w-0`}
+            className={`${field} h-10 min-w-0 text-sm`}
           />
           {!locked && options.length > 2 && i >= fixed && (
             <Tool danger label={`מחיקת ${x.label}`} onClick={() => onRemove(x.at)}>
@@ -341,7 +357,7 @@ function Answers({
         <button
           type="button"
           onClick={onAdd}
-          className="flex h-11 items-center gap-2 rounded-xl border border-dashed border-violet/60 px-4 text-sm text-violet transition hover:bg-mist"
+          className="flex h-10 items-center gap-2 rounded-xl px-2 text-sm text-violet transition hover:bg-haze"
         >
           <PlusIcon /> {addLabel}
         </button>
@@ -478,15 +494,15 @@ export function EndFields({ value, onChange }: { value: string; onChange: (v: st
     <>
       <h2 className="font-display flex items-center gap-2 text-lg">
         <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-haze">
-          <FlagIcon />
+          <MessageIcon />
         </span>
-        הודעת סיום
+        הודעה בסוף המשחק
       </h2>
       <p className="text-sm text-ink-soft">
         מופיעה על המסך בסוף המשחק, מתחת למנצחים. אפשר להשאיר ריק.
       </p>
       <textarea
-        aria-label="הודעת סיום"
+        aria-label="הודעה בסוף המשחק"
         placeholder="למשל: תודה לכולם! נתראה בחידון הבא"
         rows={4}
         maxLength={FINAL_MESSAGE_MAX}

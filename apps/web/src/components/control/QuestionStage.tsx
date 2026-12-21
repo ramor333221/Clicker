@@ -15,7 +15,7 @@ export function QuestionStage({ game, msLeft }: { game: GameSnapshot; msLeft: nu
   const total = q.options.reduce((a, _, i) => a + (game.answerCounts[String(i + 1)] ?? 0), 0);
   const chip = 'rounded-full px-2.5 py-0.5 text-xs text-midnight';
   return (
-    <>
+    <div className="m-auto flex w-full max-w-3xl flex-col gap-5 [@media(min-height:720px)]:gap-8">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
           {q.inPart && (
@@ -25,9 +25,9 @@ export function QuestionStage({ game, msLeft }: { game: GameSnapshot; msLeft: nu
             <span>
               שאלה {q.position} מתוך {game.questionCount}
             </span>
-            <span className="rounded-full bg-haze px-3 text-ink">
-              ענו <strong className="font-display text-lg">{game.answered}</strong> מתוך{' '}
-              <strong className="font-display text-lg">{game.connectedCalls}</strong> שעל הקו
+            <span className="rounded-full bg-haze px-3 py-0.5 text-ink">
+              ענו <strong>{game.answered}</strong> מתוך <strong>{game.connectedCalls}</strong> שעל
+              הקו
             </span>
             {survey && <span className={`bg-mint ${chip}`}>📊 סקר, בלי נקודות</span>}
             {scored && q.practice && (
@@ -35,22 +35,22 @@ export function QuestionStage({ game, msLeft }: { game: GameSnapshot; msLeft: nu
             )}
           </p>
           <h2
-            className="font-display mt-1 text-xl leading-snug [@media(min-height:720px)]:text-2xl [@media(min-height:850px)]:text-3xl"
+            className="font-display mt-2 text-lg leading-snug [@media(min-height:720px)]:text-xl"
             dir="auto"
           >
             {q.text}
           </h2>
         </div>
         {msLeft !== null && msLeft > 0 ? (
-          <div className="shrink-0 rounded-full bg-midnight p-2">
-            <Countdown msLeft={msLeft} totalSec={q.timeLimitSec} size={72} />
+          <div className="shrink-0 rounded-full bg-midnight p-1.5">
+            <Countdown msLeft={msLeft} totalSec={q.timeLimitSec} size={52} />
           </div>
         ) : (
           <span className="shrink-0 rounded-full bg-mist-2 px-4 py-2 text-sm">השאלה סגורה</span>
         )}
       </div>
 
-      <ul className="grid max-h-[28rem] flex-1 grid-cols-1 gap-2 sm:auto-rows-fr sm:grid-cols-2 [@media(min-height:720px)]:gap-3">
+      <ul className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2 [@media(min-height:720px)]:gap-y-4">
         {q.options.map((label, i) => {
           const n = game.answerCounts[String(i + 1)] ?? 0;
           const pct = total ? Math.round((100 * n) / total) : 0;
@@ -58,9 +58,9 @@ export function QuestionStage({ game, msLeft }: { game: GameSnapshot; msLeft: nu
           return (
             <li
               key={i}
-              className={`flex min-w-0 items-center gap-3 rounded-3xl px-3 py-2 [@media(min-height:850px)]:text-xl ${right ? 'bg-mint/20 ring-2 ring-mint' : 'bg-mist'}`}
+              className={`flex min-w-0 items-center gap-3 rounded-2xl px-3 py-2 ${right ? 'bg-mint/20' : ''}`}
             >
-              <KeyBadge n={i + 1} />
+              <KeyBadge n={i + 1} size="sm" />
               <div className="min-w-0 flex-1">
                 <div className="flex items-baseline justify-between gap-3">
                   <span className="line-clamp-2 min-w-0" dir="auto" title={label}>
@@ -72,11 +72,11 @@ export function QuestionStage({ game, msLeft }: { game: GameSnapshot; msLeft: nu
                       </span>
                     )}
                   </span>
-                  <span className="shrink-0 text-sm text-ink-soft">
-                    <span className="font-display text-xl text-ink">{pct}%</span> ({n})
+                  <span className="shrink-0 text-xs text-ink-soft">
+                    <span className="text-sm font-bold text-ink">{pct}%</span> ({n})
                   </span>
                 </div>
-                <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-white">
+                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-haze">
                   <div
                     className="h-full rounded-full transition-[width] duration-500"
                     style={{ width: `${pct}%`, background: KEY_COLORS[i] }}
@@ -87,6 +87,6 @@ export function QuestionStage({ game, msLeft }: { game: GameSnapshot; msLeft: nu
           );
         })}
       </ul>
-    </>
+    </div>
   );
 }

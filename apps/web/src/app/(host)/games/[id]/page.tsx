@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { ApprovalNotice, approvalLabel, isPlayable } from '@/components/Approval';
 import { Controls } from '@/components/control/Controls';
@@ -9,6 +10,8 @@ import { ScreenPanel } from '@/components/control/ScreenPanel';
 import { WaitingRoom } from '@/components/control/WaitingRoom';
 import { DeleteGameButton } from '@/components/DeleteGame';
 import { Leaderboard } from '@/components/Leaderboard';
+import { Logo, LogoMark } from '@/components/Logo';
+import { AccountChip } from '@/components/Nav';
 import { SoundButton, useScreenSounds } from '@/components/ScreenFx';
 import { SideMenu } from '@/components/SideMenu';
 import { ButtonLink, Card, ErrorNote, ModePill, Spinner, StatusPill } from '@/components/ui';
@@ -44,8 +47,8 @@ export default function GameControlPage() {
   const survey = q !== null && q.correctOption === null;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
-      {/* Which game, how to join it, and the sound. */}
+    <div className="flex min-h-0 flex-1 flex-col gap-4 [@media(min-height:720px)]:gap-6">
+      {/* Which game, how to join it, the sound, and who is logged in. */}
       <div className="flex shrink-0 flex-wrap items-center gap-3">
         <SideMenu>
           <DeleteGameButton
@@ -55,9 +58,17 @@ export default function GameControlPage() {
             onDeleted={() => router.push('/history')}
           />
         </SideMenu>
-        <div className="min-w-0 flex-1 basis-56">
+        <Link href="/quizzes" aria-label="Clicker, לדף הבית" className="shrink-0">
+          <span className="hidden xl:inline">
+            <Logo size={36} />
+          </span>
+          <span className="xl:hidden">
+            <LogoMark size={44} />
+          </span>
+        </Link>
+        <div className="min-w-0 flex-1 basis-48">
           <div className="flex items-center gap-2">
-            <h1 className="font-display truncate text-2xl" title={game.title}>
+            <h1 className="font-display truncate text-xl" title={game.title}>
               {game.title}
             </h1>
             <ModePill mode={mode} />
@@ -67,7 +78,7 @@ export default function GameControlPage() {
               <StatusPill status={status} />
             </span>
             {!ended && playable && approvalLabel(game) && (
-              <span className="lg:hidden xl:inline">{approvalLabel(game)}</span>
+              <span className="lg:hidden 2xl:inline">{approvalLabel(game)}</span>
             )}
             <span className="flex items-center gap-1.5">
               <span className={`h-2 w-2 rounded-full ${connected ? 'bg-mint' : 'bg-coral'}`} />
@@ -76,7 +87,7 @@ export default function GameControlPage() {
           </div>
         </div>
         {!ended && (
-          <p className="flex flex-wrap items-center gap-x-4 rounded-3xl bg-white px-5 py-1.5 shadow-[0_4px_16px_rgba(75,50,184,0.08)]">
+          <p className="flex flex-wrap items-center gap-x-5 leading-tight lg:max-xl:flex-col lg:max-xl:items-start">
             {dial && (
               <span>
                 <span className="text-sm text-ink-soft">מחייגים </span>
@@ -88,7 +99,7 @@ export default function GameControlPage() {
             <span>
               <span className="text-sm text-ink-soft">קוד המשחק </span>
               <span
-                className={`font-display text-2xl tracking-wider text-violet ${game.pin ? '' : 'relative top-2'}`}
+                className={`font-display text-xl tracking-wider text-violet ${game.pin ? '' : 'relative top-1.5'}`}
                 dir="ltr"
               >
                 {formatPin(game.pin)}
@@ -98,14 +109,15 @@ export default function GameControlPage() {
           </p>
         )}
         {!ended && <SoundButton />}
+        <AccountChip compact />
       </div>
 
       {!ended && !playable && <ApprovalNotice game={game} />}
       {error && <ErrorNote>{error}</ErrorNote>}
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_350px] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_minmax(400px,32%)]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_350px] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_minmax(400px,28%)] xl:gap-8">
         <Card
-          className={`flex min-h-0 min-w-0 flex-col gap-3 sm:!p-4 ${survey && !lobby && !ended ? 'ring-4 ring-mint/50' : ''}`}
+          className={`flex min-h-0 min-w-0 flex-col gap-4 sm:!p-5 ${survey && !lobby && !ended ? 'ring-4 ring-mint/50' : ''}`}
         >
           {lobby && <WaitingRoom game={game} open={playable} />}
           {!lobby && !ended && (
@@ -113,7 +125,7 @@ export default function GameControlPage() {
               tabIndex={0}
               role="region"
               aria-label="השאלה הנוכחית"
-              className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-1 [&>*]:shrink-0"
+              className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-1 [&>*]:shrink-0"
             >
               {status === 'PAUSED' && (
                 <p role="status" className="rounded-2xl bg-coral/25 px-4 py-2 text-center">
@@ -142,7 +154,7 @@ export default function GameControlPage() {
           )}
         </Card>
 
-        <div className="flex min-h-0 min-w-0 flex-col gap-3">
+        <div className="flex min-h-0 min-w-0 flex-col gap-5">
           <ScreenPanel
             game={game}
             allowed={playable || (ended && game.approval === 'APPROVED')}

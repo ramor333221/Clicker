@@ -1,8 +1,9 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useDialogFocus } from '@/lib/use-dialog-focus';
-import { MenuIcon } from './Icons';
+import { HomeIcon, MenuIcon } from './Icons';
 import { Logo } from './Logo';
 import { NavItems } from './Nav';
 import { OwnerFooter } from './OwnerFooter';
@@ -26,6 +27,13 @@ export function SideMenu({ children }: { children?: ReactNode }) {
       >
         <MenuIcon className="text-lg" /> תפריט
       </button>
+      <Link
+        href="/quizzes"
+        title="דף הבית"
+        className="relative flex h-11 min-w-11 items-center justify-center gap-2 rounded-xl bg-white px-3 text-sm font-medium whitespace-nowrap shadow-[0_4px_16px_rgba(75,50,184,0.08)] transition hover:bg-mist-2"
+      >
+        <HomeIcon className="text-lg" /> <span className="max-xl:sr-only">דף הבית</span>
+      </Link>
       {open && (
         <Panel
           onClose={(back) => {

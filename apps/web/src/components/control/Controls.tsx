@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ask, tell } from '@/components/Dialog';
+import { ListIcon, PauseIcon, PencilIcon, StopIcon, XIcon } from '@/components/Icons';
 import { api } from '@/lib/api';
 import type { GameSnapshot, HostAction } from '@/lib/types';
 import { useDialogFocus } from '@/lib/use-dialog-focus';
@@ -17,7 +18,7 @@ const VIOLET = 'bg-violet text-white shadow-[0_5px_0_#4B32B8]';
 
 /**
  * The game's buttons, always at the bottom of the main panel. Above: the one big button that moves
- * the game on, with the skip button beside it. Below: everything else, all in one size.
+ * the game on, with the one skip button beside it. Below: everything else, small and in one size.
  */
 export function Controls({
   game,
@@ -47,8 +48,6 @@ export function Controls({
   const last = next > game.questionCount;
   const partAhead = parts.find((p) => p.position === next);
   const showPartFirst = !!partAhead && game.partScreen?.number !== partAhead.number;
-  // The next part that starts later than the next question.
-  const laterPart = closed ? parts.find((p) => p.position > next) : undefined;
 
   async function save(run: () => Promise<unknown>, failed: string) {
     setSaving(true);
@@ -122,10 +121,10 @@ export function Controls({
     };
   }
 
-  /** Leaves an open question at once; after a question, passes over the one that follows. */
-  function skipButton(): { text: string; note: string; run: () => Promise<void> } | null {
-    if (!playable || last) return null;
-    if (open) {
+  /** Leaves an open question at once; after a question, goes to any other one of the list. */
+  function skipButton(): { text: string; note: string; run: () => Promise<void> | void } | null {
+    if (!playable) return null;
+    if (open && !last) {
       return {
         text: '⏭ דילוג לשאלה הבאה',
         note: 'בלי להציג תוצאות',
@@ -143,18 +142,11 @@ export function Controls({
         },
       };
     }
-    if (closed && next < game.questionCount) {
+    if (closed && game.questionCount > 1) {
       return {
-        text: `⏭ דילוג על שאלה ${next}`,
-        note: `ישר לשאלה ${next + 1}`,
-        run: async () => {
-          const ok = await sure(
-            `לדלג על שאלה ${next}?`,
-            `שאלה ${next} לא תישאל, ומיד תיפתח שאלה ${next + 1}.`,
-            'דילוג',
-          );
-          if (ok) await act('OPEN_AT', next + 1);
-        },
+        text: '⏭ דילוג לשאלה אחרת',
+        note: 'בוחרים מהרשימה',
+        run: () => setPicking('question'),
       };
     }
     return null;
@@ -163,18 +155,18 @@ export function Controls({
   const main = mainButton();
   const skip = skipButton();
   const big =
-    'flex min-h-16 min-w-0 flex-col items-center justify-center rounded-3xl px-4 py-2 text-center leading-tight transition hover:brightness-105 active:translate-y-0.5 active:shadow-none disabled:cursor-not-allowed';
+    'flex min-h-14 min-w-0 flex-col items-center justify-center rounded-2xl px-4 py-1.5 text-center leading-tight transition hover:brightness-105 active:translate-y-0.5 active:shadow-none disabled:cursor-not-allowed';
   return (
-    <div className="flex shrink-0 flex-col gap-3 border-t-2 border-mist-2 pt-3">
-      <div className="flex flex-col gap-3 sm:flex-row">
+    <div className="mx-auto flex w-full max-w-3xl shrink-0 flex-col gap-3">
+      <div data-main className="flex flex-col gap-3 sm:flex-row">
         <button
           type="button"
           disabled={busy || !playable}
           onClick={main.run}
           className={`${big} flex-[2] ${main.tone} ${busy ? 'opacity-60' : ''}`}
         >
-          <span className="font-display text-xl">{main.text}</span>
-          {main.note && <span className="text-sm">{main.note}</span>}
+          <span className="font-display text-lg">{main.text}</span>
+          {main.note && <span className="text-xs">{main.note}</span>}
         </button>
         {skip && (
           <button
@@ -183,45 +175,31 @@ export function Controls({
             onClick={() => void skip.run()}
             className={`${big} flex-1 border-2 border-violet bg-white text-violet hover:bg-mist disabled:opacity-60`}
           >
-            <span className="font-display text-lg">{skip.text}</span>
-            <span className="text-sm">{skip.note}</span>
+            <span className="font-display">{skip.text}</span>
+            <span className="text-xs">{skip.note}</span>
           </button>
         )}
       </div>
 
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(6.5rem,1fr))] gap-2">
+      <div className="flex flex-wrap justify-center gap-x-2">
         {playable && partAhead && showPartFirst && (lobby || closed) && (
           <Small disabled={busy} onClick={() => void act('OPEN_NEXT')}>
             ישר לשאלה {next}, בלי הפתיחה
           </Small>
         )}
-        {playable && laterPart && (
-          <Small
-            disabled={busy}
-            onClick={() =>
-              void sure(
-                `לדלג לחלק ${laterPart.number}?`,
-                `השאלות שלפניו לא יישאלו, ומיד תיפתח שאלה ${laterPart.position}: הראשונה ב"${laterPart.title}".`,
-                'דילוג',
-              ).then((ok) => ok && void act('OPEN_AT', laterPart.position))
-            }
-          >
-            ⏭ דילוג לחלק {laterPart.number}
-          </Small>
-        )}
-        {playable && (lobby || closed) && game.questionCount > 1 && (
+        {playable && lobby && game.questionCount > 1 && (
           <Small disabled={busy} onClick={() => setPicking('question')}>
-            {lobby ? 'התחלה משאלה אחרת' : 'בחירת שאלה אחרת'}
+            <ListIcon /> התחלה משאלה אחרת
           </Small>
         )}
         {(open || closed) && game.mode === 'QUIZ' && q?.correctOption != null && (
           <Small disabled={busy} onClick={() => setPicking('answer')}>
-            תיקון התשובה הנכונה
+            <PencilIcon /> תיקון התשובה הנכונה
           </Small>
         )}
         {playable && (open || closed) && (
           <Small disabled={busy} onClick={() => void act('PAUSE')}>
-            ❚❚ יציאה להפסקה
+            <PauseIcon /> יציאה להפסקה
           </Small>
         )}
         {playable && (open || closed) && (
@@ -237,7 +215,7 @@ export function Controls({
               ).then((ok) => ok && void act('VOID'))
             }
           >
-            ביטול השאלה הזו
+            <XIcon /> ביטול השאלה הזו
           </Small>
         )}
         <Small
@@ -252,7 +230,7 @@ export function Controls({
             ).then((ok) => ok && void act('END'))
           }
         >
-          {lobby ? 'ביטול המשחק' : 'סיום המשחק עכשיו'}
+          <StopIcon /> {lobby ? 'ביטול המשחק' : 'סיום המשחק עכשיו'}
         </Small>
       </div>
 
@@ -273,7 +251,7 @@ export function Controls({
           items={q.options.map((o, i) => ({
             n: i + 1,
             text: o,
-            on: q.correctOption === i + 1 ? 'מסומנת עכשיו' : undefined,
+            on: q.correctOption === i + 1 ? '✓ מסומנת עכשיו' : undefined,
           }))}
           onClose={() => setPicking(null)}
           onPick={(option) => {
@@ -311,7 +289,7 @@ function Small({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`min-h-11 rounded-2xl border-2 bg-white px-2 py-1 text-sm leading-tight font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${danger ? 'border-danger-line text-danger hover:bg-[#FFF1EE]' : 'border-lilac-line text-ink hover:bg-mist-2'}`}
+      className={`flex min-h-11 items-center gap-1.5 rounded-xl px-2.5 py-1 text-sm leading-tight transition disabled:cursor-not-allowed disabled:opacity-50 ${danger ? 'text-danger hover:bg-[#FFF1EE]' : 'text-ink hover:bg-mist-2'}`}
     >
       {children}
     </button>
@@ -330,6 +308,7 @@ function QuestionPicker({
 }) {
   const [texts, setTexts] = useState<string[]>([]);
   const { id } = game;
+  const now = game.question?.position ?? 0;
   useEffect(() => {
     api<{ questions: { text: string }[] }>(`/api/games/${id}/order`).then(
       (r) => setTexts(r.questions.map((x) => x.text)),
@@ -343,7 +322,8 @@ function QuestionPicker({
       items={Array.from({ length: game.questionCount }, (_, i) => ({
         n: i + 1,
         text: texts[i] ?? `שאלה ${i + 1}`,
-        on: game.question?.position === i + 1 ? 'השאלה הנוכחית' : undefined,
+        on: i + 1 === now ? '✓ השאלה הנוכחית' : i + 1 === now + 1 ? 'הבאה בתור' : undefined,
+        heading: game.parts?.find((p) => p.position === i + 1)?.title,
       }))}
       onPick={onPick}
       onClose={onClose}
@@ -351,7 +331,10 @@ function QuestionPicker({
   );
 }
 
-/** A dialog with a numbered list to choose one item from. `on` is a note on the current one. */
+/**
+ * A dialog with a numbered list to choose one item from, scrolled to the marked one. `on` is a note
+ * beside an item, `heading` a title above it.
+ */
 function Picker({
   title,
   note,
@@ -361,12 +344,20 @@ function Picker({
 }: {
   title: string;
   note: string;
-  items: { n: number; text: string; on?: string }[];
+  items: { n: number; text: string; on?: string; heading?: string }[];
   onPick: (n: number) => void;
   onClose: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
+  const marked = useRef<HTMLLIElement>(null);
+  const first = items.find((x) => x.on)?.n;
+  // Again when the texts arrive: they change the height of what is above.
+  const texts = items.map((x) => x.text).join();
+  useEffect(() => {
+    // In braces: newer browsers return a promise here, which React would take for a cleanup.
+    marked.current?.scrollIntoView({ block: 'center' });
+  }, [texts]);
   const close = useRef(onClose);
   close.current = onClose;
   useDialogFocus(box);
@@ -396,13 +387,18 @@ function Picker({
           {title}
         </h2>
         <p className="text-sm text-ink-soft">{note}</p>
-        <ol className="flex min-h-0 flex-col gap-2 overflow-y-auto p-1">
+        <ol className="flex min-h-0 flex-col gap-1.5 overflow-y-auto p-1">
           {items.map((x) => (
-            <li key={x.n}>
+            <li key={x.n} ref={x.n === first ? marked : undefined}>
+              {x.heading && (
+                <p className="px-3 pt-3 pb-1.5 text-sm font-bold text-violet" dir="auto">
+                  {x.heading}
+                </p>
+              )}
               <button
                 type="button"
                 onClick={() => onPick(x.n)}
-                className={`flex min-h-11 w-full items-center gap-3 rounded-2xl px-3 py-2 text-start transition hover:bg-haze ${x.on ? 'bg-mint/30' : 'bg-mist'}`}
+                className={`flex min-h-11 w-full items-center gap-3 rounded-2xl px-3 py-2 text-start transition hover:bg-haze ${x.on?.startsWith('✓') ? 'bg-mint/30' : x.on ? 'bg-haze' : 'bg-mist'}`}
               >
                 <span className="font-display flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-sm">
                   {x.n}
@@ -410,7 +406,7 @@ function Picker({
                 <span className="min-w-0 flex-1" dir="auto">
                   {x.text}
                 </span>
-                {x.on && <span className="shrink-0 text-xs">✓ {x.on}</span>}
+                {x.on && <span className="shrink-0 text-xs">{x.on}</span>}
               </button>
             </li>
           ))}

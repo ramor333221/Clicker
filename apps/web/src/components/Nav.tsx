@@ -91,20 +91,25 @@ export function NavItems() {
 }
 
 /** The logged-in user, for a page that has no menu bar. */
-export function AccountChip() {
+export function AccountChip({ compact = false }: { compact?: boolean }) {
   const me = useMe();
-  return me && <UserChip name={me.name} email={me.email} isAdmin={me.isAdmin} />;
+  return me && <UserChip name={me.name} email={me.email} isAdmin={me.isAdmin} compact={compact} />;
 }
 
-/** Who is logged in: a coloured initial and the name. Click to change the name. */
+/**
+ * Who is logged in: a coloured initial and the name. Click to change the name. `compact` shows
+ * only the initial on narrower screens.
+ */
 function UserChip({
   name,
   email,
   isAdmin,
+  compact = false,
 }: {
   name: string | null;
   email: string;
   isAdmin: boolean;
+  compact?: boolean;
 }) {
   const shown = name ?? email;
   const initial = shown.trim().charAt(0).toUpperCase();
@@ -136,7 +141,7 @@ function UserChip({
     <button
       type="button"
       onClick={() => void edit()}
-      className="ms-1 flex min-h-11 items-center gap-2 rounded-full bg-mist py-1 ps-1 pe-3 text-sm transition hover:bg-mist-2"
+      className={`relative ms-1 flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full bg-mist py-1 text-sm transition hover:bg-mist-2 ${compact ? 'px-1 xl:pe-3' : 'ps-1 pe-3'}`}
       title={`${isAdmin ? 'מנהל המערכת · ' : ''}לחיצה לשינוי השם`}
     >
       <span
@@ -145,7 +150,7 @@ function UserChip({
       >
         {initial}
       </span>
-      <span className="max-w-40 truncate" dir="auto">
+      <span className={`max-w-40 truncate ${compact ? 'max-xl:sr-only' : ''}`} dir="auto">
         שלום, {shown}
         <span className="sr-only">, שינוי השם</span>
       </span>

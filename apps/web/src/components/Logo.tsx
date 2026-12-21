@@ -1,8 +1,12 @@
+import { useId } from 'react';
+
 /**
  * Klikerim mark: a phone keypad of four answer keys (the game's key colours). The keys press in
  * turn and the pressed key sends out a signal ripple. Pure SVG, animated with CSS.
  */
 export function LogoMark({ size = 44 }: { size?: number }) {
+  // Its own id: with a hidden copy on the page, a shared one would leave the others uncoloured.
+  const bg = useId();
   const keys: [number, number, string, string][] = [
     [14, 14, '#6C8CFF', '1'],
     [34, 14, '#FFC94D', '2'],
@@ -19,7 +23,7 @@ export function LogoMark({ size = 44 }: { size?: number }) {
       style={{ overflow: 'visible' }}
     >
       <defs>
-        <linearGradient id="klk-bg" x1="0" y1="0" x2="1" y2="1">
+        <linearGradient id={bg} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#7B5CFF" />
           <stop offset="1" stopColor="#2A1A6E" />
         </linearGradient>
@@ -42,7 +46,7 @@ export function LogoMark({ size = 44 }: { size?: number }) {
         strokeWidth="2.5"
         className="logo-ripple logo-ripple-2"
       />
-      <rect x="6" y="6" width="52" height="52" rx="16" fill="url(#klk-bg)" />
+      <rect x="6" y="6" width="52" height="52" rx="16" fill={`url(#${bg})`} />
       {keys.map(([x, y, color, label], i) => (
         <g key={label} className="logo-k" style={{ animationDelay: `${i * 0.7}s` }}>
           <rect x={x} y={y + 2.5} width="16" height="16" rx="5.5" fill="rgba(0,0,0,0.35)" />

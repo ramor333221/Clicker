@@ -1,7 +1,15 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode, type SVGProps } from 'react';
 import { AddPlayerButton } from '@/components/AddPlayer';
+import {
+  CheckIcon,
+  ClockIcon,
+  SearchIcon,
+  UserPlusIcon,
+  UsersIcon,
+  XIcon,
+} from '@/components/Icons';
 import { Leaderboard } from '@/components/Leaderboard';
 import { PlayName } from '@/components/PlayName';
 import { Card } from '@/components/ui';
@@ -11,6 +19,10 @@ import type { GameSnapshot } from '@/lib/types';
 /** The "+ add a player" button beside a list of players. */
 export const addPlayer =
   'min-h-11 shrink-0 rounded-full border-2 border-mint bg-white px-4 text-sm font-medium transition hover:bg-mint/20';
+
+/** The icon buttons over the list, all of one size. */
+const tile =
+  'flex min-h-12 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 text-xs leading-tight transition';
 
 type Tab = 'leaders' | 'players';
 type Player = NonNullable<GameSnapshot['players']>[number];
@@ -38,6 +50,7 @@ export function PlayersPanel({
 }) {
   const [picked, setPicked] = useState<Tab>(quiz ? 'leaders' : 'players');
   const [filter, setFilter] = useState('');
+  const [searching, setSearching] = useState(false);
   const [show, setShow] = useState<Show>('all');
   const tabs: { id: Tab; label: string }[] = [
     ...(quiz ? [{ id: 'leaders' as const, label: 'מובילים' }] : []),
@@ -54,15 +67,15 @@ export function PlayersPanel({
     answered: (p) => p.answered === true,
     waiting: (p) => !p.answered,
   };
-  const chips: { id: Show; label: string }[] = [
-    { id: 'all', label: 'כולם' },
+  const chips: { id: Show; label: string; Icon: (p: SVGProps<SVGSVGElement>) => ReactNode }[] = [
+    { id: 'all', label: 'כולם', Icon: UsersIcon },
     ...(graded
       ? [
-          { id: 'right' as const, label: '✓ צדקו' },
-          { id: 'wrong' as const, label: '✗ טעו' },
+          { id: 'right' as const, label: 'צדקו', Icon: CheckIcon },
+          { id: 'wrong' as const, label: 'טעו', Icon: XIcon },
         ]
-      : [{ id: 'answered' as const, label: '✓ ענו' }]),
-    { id: 'waiting', label: '… עוד לא ענו' },
+      : [{ id: 'answered' as const, label: 'ענו', Icon: CheckIcon }]),
+    { id: 'waiting', label: 'טרם ענו', Icon: ClockIcon },
   ];
   const current = chips.some((c) => c.id === show) ? show : 'all';
   const f = filter.trim();
@@ -71,11 +84,11 @@ export function PlayersPanel({
     .filter((p) => !f || p.name.includes(f) || p.name.replace(/\D/g, '').includes(f));
 
   return (
-    <Card className="flex min-h-40 flex-1 flex-col !p-3">
+    <Card className="flex min-h-40 flex-1 flex-col !p-4">
       <div
         role="group"
         aria-label="מה להציג"
-        className="mb-2 flex shrink-0 gap-1 rounded-full bg-mist p-1"
+        className="mb-3 flex shrink-0 gap-1 rounded-full bg-mist p-1"
       >
         {tabs.map((x) => (
           <button
@@ -100,31 +113,57 @@ export function PlayersPanel({
         </div>
       ) : (
         <>
-          <div className="mb-2 flex shrink-0 items-center gap-2">
-            <select
-              aria-label="אילו שחקנים להציג"
-              value={current}
-              onChange={(e) => setShow(e.target.value as Show)}
-              className="min-h-11 min-w-0 flex-1 rounded-full border-2 border-lilac-line bg-white px-3 text-sm"
-            >
-              {chips.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label} ({count(tests[c.id])})
-                </option>
+          <div className="mb-3 flex shrink-0 gap-1">
+            <div role="group" aria-label="אילו שחקנים להציג" className="flex flex-[4] gap-1">
+              {chips.map(({ id, label, Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={current === id}
+                  onClick={() => setShow(id)}
+                  className={`${tile} ${current === id ? 'bg-midnight text-white' : 'text-ink-soft hover:bg-mist-2'}`}
+                >
+                  <span className="flex items-center gap-1 text-sm font-bold">
+                    <Icon className="text-base" /> {count(tests[id])}
+                  </span>
+                  {label}
+                </button>
               ))}
-            </select>
+            </div>
             {players.length > 6 && (
-              <input
-                type="search"
-                placeholder="חיפוש"
-                aria-label="חיפוש שחקן"
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                className="min-h-11 w-24 min-w-0 rounded-full border-2 border-lilac-line bg-white px-3 text-sm outline-none focus:border-violet"
-              />
+              <button
+                type="button"
+                aria-expanded={searching}
+                onClick={() => {
+                  setSearching(!searching);
+                  setFilter('');
+                }}
+                className={`${tile} text-violet hover:bg-mist-2 ${searching ? 'bg-haze' : ''}`}
+              >
+                <SearchIcon className="text-lg" /> חיפוש
+              </button>
             )}
-            <AddPlayerButton gameId={gameId} className={addPlayer} />
+            <AddPlayerButton
+              gameId={gameId}
+              className={`${tile} text-violet hover:bg-mist-2`}
+              label={
+                <>
+                  <UserPlusIcon className="text-lg" /> הוספה
+                </>
+              }
+            />
           </div>
+          {searching && (
+            <input
+              type="search"
+              autoFocus
+              placeholder="שם או מספר"
+              aria-label="חיפוש שחקן"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              className="mb-3 min-h-11 shrink-0 rounded-xl border border-lilac-line bg-white px-4 text-sm outline-none focus:border-violet"
+            />
+          )}
           <ul className="flex max-h-96 min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pe-1 lg:max-h-none">
             {players.length === 0 && <li className="text-ink-soft">אין כרגע שחקנים על הקו</li>}
             {players.length > 0 && shown.length === 0 && (

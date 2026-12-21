@@ -1,10 +1,21 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { tell } from '@/components/Dialog';
-import { ButtonLink, Card } from '@/components/ui';
+import { ExpandIcon, MonitorIcon, TrophyIcon, UsersIcon } from '@/components/Icons';
 import { api } from '@/lib/api';
 import type { GameSnapshot } from '@/lib/types';
+
+const BOARDS = [
+  { id: 'NONE', name: 'המשחק', Icon: MonitorIcon },
+  { id: 'TOP10', name: '10 המובילים', Icon: TrophyIcon },
+  { id: 'ALL', name: 'כל השחקנים', Icon: UsersIcon },
+] as const;
+
+const LANGS = [
+  { id: 'he', name: 'עברית', letters: 'א' },
+  { id: 'en', name: 'English', letters: 'A' },
+] as const;
 
 /**
  * Everything about the participants' screen in one place: what it shows now (the screen page
@@ -38,8 +49,14 @@ export function ScreenPanel({
     }
   }
 
-  const select =
-    'min-h-11 w-full min-w-0 rounded-full border-2 border-lilac-line bg-white px-3 text-sm text-ink disabled:opacity-60';
+  const openButton =
+    'flex min-h-14 flex-1 flex-col items-center justify-center gap-1.5 rounded-2xl px-3 py-2 text-center text-sm leading-tight font-medium transition';
+  const opens = (
+    <>
+      <MonitorIcon className="shrink-0 text-2xl" />
+      הצגת המסך למשתתפים בחלון חדש
+    </>
+  );
   const preview = (
     <iframe
       src={`/screen/${game.id}`}
@@ -49,16 +66,17 @@ export function ScreenPanel({
     />
   );
   return (
-    <Card className="flex shrink-0 flex-col gap-2 !p-3">
-      <div className="flex min-h-11 items-center justify-between gap-2 ps-2">
+    <section aria-label="המסך של המשתתפים" className="flex shrink-0 flex-col gap-2">
+      <div className="flex min-h-11 items-center justify-between gap-2">
         <h2 className="font-display">המסך של המשתתפים</h2>
         {allowed && (
           <button
             type="button"
             aria-expanded={large}
             onClick={() => setLarge(!large)}
-            className="min-h-11 rounded-full px-3 text-sm text-violet hover:bg-mist"
+            className="flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-sm text-violet hover:bg-white"
           >
+            <ExpandIcon />
             {large ? 'הקטנת התצוגה' : 'הגדלת התצוגה'}
           </button>
         )}
@@ -79,60 +97,64 @@ export function ScreenPanel({
             !large && preview
           )}
         </div>
-        <div className="flex min-w-0 flex-1 flex-col justify-center gap-1">
-          {allowed ? (
-            <ButtonLink
-              newTab
-              href={`/screen/${game.id}`}
-              tone="dark"
-              className="flex-1 !rounded-2xl !px-3 text-center leading-tight"
-            >
-              פתיחת המסך למשתתפים
-            </ButtonLink>
-          ) : (
-            <button
-              type="button"
-              disabled
-              className="font-display min-h-11 flex-1 cursor-not-allowed rounded-2xl bg-mist-2 px-3 leading-tight text-ink-soft"
-            >
-              🔒 פתיחת המסך למשתתפים
-            </button>
-          )}
-          <p className="text-center text-xs text-ink-soft">
-            {allowed ? 'נפתח בחלון חדש, להקרנה' : 'אפשר לפתוח רק אחרי האישור'}
-          </p>
-        </div>
+        {allowed ? (
+          <a
+            href={`/screen/${game.id}`}
+            target="_blank"
+            rel="noreferrer"
+            className={`${openButton} bg-midnight text-white hover:bg-midnight-2`}
+          >
+            {opens}
+          </a>
+        ) : (
+          <button
+            type="button"
+            disabled
+            className={`${openButton} cursor-not-allowed bg-mist-2 text-ink-soft`}
+          >
+            {opens}
+          </button>
+        )}
       </div>
 
       {allowed && (
         <div className="flex gap-2">
           {game.mode === 'QUIZ' && (
-            <label className="flex min-w-0 flex-[2] flex-col gap-0.5 text-xs text-ink-soft">
-              <span className="ps-3">מה להציג במסך</span>
-              <select
-                value={game.screenBoard}
-                disabled={busy}
-                onChange={(e) => void change('board', { board: e.target.value })}
-                className={select}
-              >
-                <option value="NONE">המשחק</option>
-                <option value="TOP10">10 המובילים</option>
-                <option value="ALL">כל המשתתפים</option>
-              </select>
-            </label>
-          )}
-          <label className="flex min-w-0 flex-1 flex-col gap-0.5 text-xs text-ink-soft">
-            <span className="ps-3">שפת המסך</span>
-            <select
-              value={game.screenLang ?? 'he'}
-              disabled={busy}
-              onChange={(e) => void change('language', { lang: e.target.value })}
-              className={select}
+            <div
+              role="group"
+              aria-label="מה המשתתפים רואים במסך"
+              className="flex min-w-0 flex-[3] gap-1 rounded-2xl bg-white p-1"
             >
-              <option value="he">עברית</option>
-              <option value="en">English</option>
-            </select>
-          </label>
+              {BOARDS.map(({ id, name, Icon }) => (
+                <Choice
+                  key={id}
+                  on={game.screenBoard === id}
+                  disabled={busy}
+                  icon={<Icon />}
+                  onClick={() => void change('board', { board: id })}
+                >
+                  {name}
+                </Choice>
+              ))}
+            </div>
+          )}
+          <div
+            role="group"
+            aria-label="שפת המסך"
+            className="flex min-w-0 flex-[2] gap-1 rounded-2xl bg-white p-1"
+          >
+            {LANGS.map(({ id, name, letters }) => (
+              <Choice
+                key={id}
+                on={(game.screenLang ?? 'he') === id}
+                disabled={busy}
+                icon={letters}
+                onClick={() => void change('language', { lang: id })}
+              >
+                {name}
+              </Choice>
+            ))}
+          </div>
         </div>
       )}
 
@@ -151,6 +173,36 @@ export function ScreenPanel({
           {preview}
         </div>
       )}
-    </Card>
+    </section>
+  );
+}
+
+/** One choice out of a few: an icon (or letters) with its name under it. */
+function Choice({
+  on,
+  disabled,
+  icon,
+  onClick,
+  children,
+}: {
+  on: boolean;
+  disabled: boolean;
+  icon: ReactNode;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      disabled={disabled}
+      onClick={onClick}
+      className={`flex min-h-12 min-w-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-xs leading-tight transition ${on ? 'bg-midnight text-white' : 'text-ink-soft hover:bg-mist-2'}`}
+    >
+      <span aria-hidden="true" className="flex h-5 items-center text-lg font-bold">
+        {icon}
+      </span>
+      {children}
+    </button>
   );
 }

@@ -13,14 +13,11 @@ import { CheckBurst } from './CheckBurst';
 import { EndFields, KIND, kindOf, PartFields, QuestionFields, TitleStep } from './editor/Fields';
 import { ScreenDemo, type Demo } from './editor/ScreenDemo';
 import {
-  ChartIcon,
   CheckIcon,
   CopyIcon,
   EyeIcon,
-  FlagIcon,
-  FlaskIcon,
-  HelpIcon,
   LayersIcon,
+  MessageIcon,
   PencilIcon,
   PhoneIcon,
   PlusIcon,
@@ -421,13 +418,12 @@ export function QuizEditor({ initial }: { initial?: QuizDetail }) {
       : view === 'part' && q.part
         ? { kind: 'part', ...q.part, number: partNumber(sel) }
         : { kind: 'question', text: q.text, options: q.options, poll, practice, n: sel + 1 };
-  const card = 'rounded-3xl shadow-[0_6px_28px_rgba(75,50,184,0.08)]';
   const kind = kindOf(q, sel);
   const solid =
     'flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-medium transition disabled:opacity-60';
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-4 [@media(min-height:720px)]:gap-8">
       <h1 className="sr-only">{initial ? `עריכת חידון: ${title}` : 'חידון חדש'}</h1>
       <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2">
         <SideMenu />
@@ -513,7 +509,8 @@ export function QuizEditor({ initial }: { initial?: QuizDetail }) {
         <>
           {locked && (
             <p className="shrink-0 rounded-2xl bg-haze px-5 py-2 text-sm text-ink-soft">
-              החידון כבר הופעל, ולכן השאלות נעולות. אפשר לשנות חלקים והודעת סיום, או ליצור עותק.
+              החידון כבר הופעל, ולכן השאלות נעולות. אפשר לשנות חלקים ואת ההודעה שבסוף, או ליצור
+              עותק.
             </p>
           )}
           {errors.length > 0 && (
@@ -528,16 +525,13 @@ export function QuizEditor({ initial }: { initial?: QuizDetail }) {
             </div>
           )}
 
-          <div className="grid min-h-0 flex-1 grid-cols-1 gap-5 lg:grid-cols-[230px_minmax(0,1fr)_250px] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[250px_minmax(0,1fr)_300px] 2xl:grid-cols-[290px_minmax(0,1fr)_380px]">
+          <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 lg:grid-cols-[230px_minmax(0,1fr)_210px] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[250px_minmax(0,1fr)_260px] xl:gap-12 2xl:grid-cols-[280px_minmax(0,1fr)_300px] 2xl:gap-16">
             {/* The list: parts, questions, final message */}
-            <section
-              aria-label="השאלות"
-              className={`flex min-h-0 flex-col gap-3 bg-white p-4 ${card}`}
-            >
-              <ol className="relative flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-0.5">
+            <section aria-label="השאלות" className="flex min-h-0 flex-col gap-4">
+              <ol className="relative flex min-h-0 flex-col gap-1 overflow-y-auto p-0.5">
                 {questions.map((x, i) => {
                   const on = view === 'question' && i === sel;
-                  const { Icon, badge, name } = KIND[kindOf(x, i)];
+                  const { Icon, badge, word, ink } = KIND[kindOf(x, i)];
                   const look = x.part && PART_LOOK[x.part.theme];
                   return (
                     <li key={i} className="shrink-0">
@@ -546,7 +540,7 @@ export function QuizEditor({ initial }: { initial?: QuizDetail }) {
                           type="button"
                           onClick={() => show(i, 'part')}
                           aria-current={view === 'part' && i === sel ? 'true' : undefined}
-                          className={`mt-2 mb-1 flex h-9 w-full items-center gap-2 rounded-lg px-1.5 text-start text-sm transition ${view === 'part' && i === sel ? 'bg-haze' : 'hover:bg-mist'}`}
+                          className={`mt-2 mb-1 flex h-9 w-full items-center gap-2 rounded-lg px-1.5 text-start text-sm transition ${view === 'part' && i === sel ? 'bg-white' : 'hover:bg-white/60'}`}
                           style={{ color: look.text }}
                         >
                           <span
@@ -572,18 +566,19 @@ export function QuizEditor({ initial }: { initial?: QuizDetail }) {
                         type="button"
                         onClick={() => show(i)}
                         aria-current={on ? 'true' : undefined}
-                        className={`flex h-10 w-full items-center gap-2.5 rounded-xl px-2 text-start text-sm transition ${on ? 'bg-haze font-medium' : 'text-ink-soft hover:bg-mist'}`}
+                        className={`flex h-13 w-full items-center gap-3 rounded-xl px-2 text-start text-sm transition ${on ? 'bg-white font-medium shadow-[0_4px_16px_rgba(75,50,184,0.10)]' : 'text-ink-soft hover:bg-white/60'}`}
                       >
                         <span className="w-4 shrink-0 text-center text-xs">{i + 1}</span>
                         <span
-                          title={name}
-                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-sm ${badge}`}
+                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-lg ${badge}`}
                         >
                           <Icon />
                         </span>
-                        <span className="sr-only">{name}: </span>
-                        <span className="truncate" dir="auto">
-                          {x.text || 'שאלה חדשה'}
+                        <span className="flex min-w-0 flex-1 flex-col leading-snug">
+                          <span className="truncate" dir="auto">
+                            {x.text || 'שאלה חדשה'}
+                          </span>
+                          <span className={`text-xs font-bold ${ink}`}>{word}</span>
                         </span>
                       </button>
                     </li>
@@ -591,17 +586,21 @@ export function QuizEditor({ initial }: { initial?: QuizDetail }) {
                 })}
               </ol>
               {!locked && questions.length < 100 && (
-                <div role="group" aria-label="הוספה לחידון" className="grid grid-cols-2 gap-2">
-                  <Add Icon={HelpIcon} onClick={() => addQuestion(false)}>
+                <div
+                  role="group"
+                  aria-label="הוספה לחידון"
+                  className="grid shrink-0 grid-cols-2 gap-x-1"
+                >
+                  <Add Icon={KIND.quiz.Icon} onClick={() => addQuestion(false)}>
                     שאלת חידון
                   </Add>
-                  <Add Icon={ChartIcon} onClick={() => addQuestion(true)}>
+                  <Add Icon={KIND.poll.Icon} onClick={() => addQuestion(true)}>
                     שאלת סקר
                   </Add>
                   <Add Icon={LayersIcon} onClick={addPart}>
                     חלק חדש
                   </Add>
-                  <Add Icon={FlaskIcon} onClick={addTrial} disabled={hasTrial}>
+                  <Add Icon={KIND.trial.Icon} onClick={addTrial} disabled={hasTrial}>
                     {hasTrial ? 'יש ניסיון' : 'שאלת ניסיון'}
                   </Add>
                 </div>
@@ -610,24 +609,26 @@ export function QuizEditor({ initial }: { initial?: QuizDetail }) {
                 type="button"
                 onClick={() => setView('end')}
                 aria-current={view === 'end' ? 'true' : undefined}
-                className={`flex h-10 shrink-0 items-center gap-2 rounded-xl px-3 text-sm transition ${view === 'end' ? 'bg-haze font-medium' : 'text-ink-soft hover:bg-mist'}`}
+                className={`flex min-h-13 shrink-0 items-center gap-3 rounded-xl px-2 text-start text-sm transition ${view === 'end' ? 'bg-white font-medium shadow-[0_4px_16px_rgba(75,50,184,0.10)]' : 'hover:bg-white/60'}`}
               >
-                <FlagIcon /> הודעת סיום
-                {finalMessage.trim() && (
-                  <>
-                    <CheckIcon className="ms-auto text-mint-deep" />
-                    <span className="sr-only">, נכתבה</span>
-                  </>
-                )}
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-midnight text-lg text-white">
+                  <MessageIcon />
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col leading-snug">
+                  הודעה בסוף המשחק
+                  <span className="truncate text-xs text-ink-soft" dir="auto">
+                    {finalMessage.trim() || 'מה יופיע במסך בסיום? לחצו לכתיבה'}
+                  </span>
+                </span>
               </button>
             </section>
 
             {/* What is being edited. Its colour tells a poll or a trial question from a quiz one. */}
             <section
               aria-label="עריכה"
-              className={`min-h-0 overflow-y-auto p-5 sm:p-7 ${card} ${view === 'question' ? KIND[kind].tint : 'bg-white'}`}
+              className={`mx-auto max-h-full min-h-0 w-full max-w-2xl self-start overflow-y-auto rounded-3xl p-5 shadow-[0_6px_28px_rgba(75,50,184,0.08)] sm:p-7 ${view === 'question' ? KIND[kind].tint : 'bg-white'}`}
             >
-              <div className="mx-auto flex max-w-3xl flex-col gap-5">
+              <div className="flex flex-col gap-5">
                 {view === 'end' ? (
                   <EndFields
                     value={finalMessage}
@@ -668,16 +669,16 @@ export function QuizEditor({ initial }: { initial?: QuizDetail }) {
             {/* What the participants will see, and what they hear. */}
             <aside
               aria-label="תצוגה מקדימה"
-              className="flex min-h-0 flex-col gap-4 overflow-y-auto"
+              className="flex min-h-0 flex-col gap-6 overflow-y-auto"
             >
-              <section className={`flex shrink-0 flex-col gap-3 bg-white p-4 ${card}`}>
+              <section className="flex shrink-0 flex-col gap-3">
                 <h2 className="flex items-center gap-2 text-sm font-medium">
                   <EyeIcon className="text-lg text-violet" /> מה המשתתפים יראו
                 </h2>
                 <ScreenDemo demo={demo} />
               </section>
               {view === 'question' && (
-                <section className={`flex shrink-0 flex-col gap-1.5 bg-white p-4 ${card}`}>
+                <section className="flex shrink-0 flex-col gap-1.5">
                   <h2 className="flex items-center gap-2 text-sm font-medium">
                     <PhoneIcon className="text-lg text-violet" /> מה הם ישמעו בטלפון
                   </h2>
@@ -696,7 +697,7 @@ export function QuizEditor({ initial }: { initial?: QuizDetail }) {
   );
 }
 
-/** One of the small "add" buttons under the list. */
+/** One of the "add" buttons under the list. */
 function Add({
   Icon,
   disabled,
@@ -713,10 +714,10 @@ function Add({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="flex h-16 flex-col items-center justify-center gap-1 rounded-xl border border-lilac-line text-xs transition enabled:hover:border-violet enabled:hover:bg-mist disabled:opacity-45"
+      className="flex h-10 items-center gap-1.5 rounded-xl px-2 text-sm whitespace-nowrap transition enabled:hover:bg-white disabled:opacity-45"
     >
-      <span className="flex items-center text-lg text-violet">
-        {!disabled && <PlusIcon className="text-xs" />}
+      <span className="flex items-center gap-0.5 text-lg text-violet">
+        {!disabled && <PlusIcon className="text-sm" />}
         <Icon />
       </span>
       {!disabled && <span className="sr-only">הוספת </span>}

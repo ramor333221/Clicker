@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { api } from '@/lib/api';
 import { useDialogFocus } from '@/lib/use-dialog-focus';
 
@@ -18,7 +18,7 @@ export function AddPlayerButton({
   gameId?: string;
   onAdded?: () => void;
   className?: string;
-  label?: string;
+  label?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -62,14 +62,18 @@ function AddPlayerDialog({
   const boxRef = useRef<HTMLFormElement>(null);
   useDialogFocus(boxRef);
 
+  // Only once: the page behind renders again every moment of a game, and moving the focus each time
+  // would pull the host out of the phone field while typing.
+  const escape = useRef(() => undefined as void);
+  escape.current = () => onClose(done !== null);
   useEffect(() => {
     nameRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose(done !== null);
+      if (e.key === 'Escape') escape.current();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose, done]);
+  }, []);
 
   async function submit(e: FormEvent) {
     e.preventDefault();

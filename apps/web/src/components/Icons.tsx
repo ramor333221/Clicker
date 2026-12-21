@@ -95,6 +95,12 @@ export const BoltIcon = (p: SVGProps<SVGSVGElement>) => (
   </Icon>
 );
 
+export const HomeIcon = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}>
+    <path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h13V9.5M10 20v-6h4v6" />
+  </Icon>
+);
+
 export const MenuIcon = (p: SVGProps<SVGSVGElement>) => (
   <Icon {...p}>
     <path d="M4 7h16M4 12h16M4 17h16" />
@@ -133,25 +139,13 @@ export const ArrowDownIcon = (p: SVGProps<SVGSVGElement>) => (
 
 export const ChartIcon = (p: SVGProps<SVGSVGElement>) => (
   <Icon {...p}>
-    <path d="M5 20v-7M12 20V5M19 20v-10" />
+    <path strokeWidth="4" d="M5 20v-6M12 20V5M19 20v-10" />
   </Icon>
 );
 
 export const LayersIcon = (p: SVGProps<SVGSVGElement>) => (
   <Icon {...p}>
     <path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5" />
-  </Icon>
-);
-
-export const FlaskIcon = (p: SVGProps<SVGSVGElement>) => (
-  <Icon {...p}>
-    <path d="M9 3h6M10 3v6l-5.5 9.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7.5 15h9" />
-  </Icon>
-);
-
-export const FlagIcon = (p: SVGProps<SVGSVGElement>) => (
-  <Icon {...p}>
-    <path d="M5 21V4M5 4h13l-2.5 4.5L18 13H5" />
   </Icon>
 );
 
@@ -184,5 +178,53 @@ export const CopyIcon = (p: SVGProps<SVGSVGElement>) => (
   <Icon {...p}>
     <rect x="8" y="8" width="12" height="12" rx="2" />
     <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+  </Icon>
+);
+
+/** A graduation cap: a question to learn on. */
+export const CapIcon = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}>
+    <path d="M12 4 1.5 9.5 12 15l10.5-5.5L12 4z" />
+    <path d="M6 12v5c1.6 1.7 3.6 2.5 6 2.5s4.4-.8 6-2.5v-5M22.5 9.5V16" />
+  </Icon>
+);
+
+export const MessageIcon = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}>
+    <path d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-8l-5 4v-4H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z" />
+    <path d="M8 9h8M8 13h5" />
+  </Icon>
+);
+
+export const MonitorIcon = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}>
+    <rect x="2" y="4" width="20" height="13" rx="2" />
+    <path d="M8 21h8M12 17v4" />
+  </Icon>
+);
+
+export const SearchIcon = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}>
+    <circle cx="10.5" cy="10.5" r="6.5" />
+    <path d="M15.5 15.5 21 21" />
+  </Icon>
+);
+
+export const UserPlusIcon = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}>
+    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M19 8v6M16 11h6" />
+    <circle cx="9" cy="7" r="4" />
+  </Icon>
+);
+
+export const PauseIcon = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}>
+    <path strokeWidth="4" d="M8 5v14M16 5v14" />
+  </Icon>
+);
+
+export const StopIcon = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}>
+    <rect x="5" y="5" width="14" height="14" rx="2.5" />
   </Icon>
 );
